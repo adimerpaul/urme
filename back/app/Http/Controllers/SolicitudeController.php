@@ -11,6 +11,7 @@ use App\Models\SolicitudLaboratorioPerfil;
 use App\Models\SolicitudLaboratorioResultado;
 use App\Models\User;
 use App\Models\Venta;
+use App\Support\NombreMedico;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -19,6 +20,8 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use OwenIt\Auditing\Events\AuditCustom;
 use OwenIt\Auditing\Models\Audit;
 
 class SolicitudeController extends Controller
@@ -34,7 +37,8 @@ class SolicitudeController extends Controller
         $this->authorizeAny($request, 'Ver Solicitudes Laboratorio');
         $query = Solicitude::with([
             'paciente:id,nombre_completo,ci,telefono',
-            'doctor:id,nombre',
+            // telefono: para «Enviar por WhatsApp a médico».
+            'doctor:id,nombre,telefono',
             'user:id,name',
             'laboratorioItems:id,solicitude_id,solicitud_laboratorio_perfil_id,producto_nombre,precio',
             'laboratorioPerfiles:id,solicitude_id,nombre,precio,orden',
@@ -265,6 +269,58 @@ class SolicitudeController extends Controller
         return $pdf->stream('laboratorio_'.$solicitude->codigo_solicitud.'.pdf');
     }
 
+    /**
+     * Registra un envío por WhatsApp (a paciente o a médico) en la auditoría de
+     * la solicitud y devuelve el enlace de verificación del informe (el mismo
+     * del QR) y el celular del laboratorio para armar el mensaje. wa.me no
+     * confirma la entrega: se registra como «envío iniciado». El número usado
+     * solo se guarda en la auditoría; la ficha del médico o del paciente no cambia.
+     */
+    public function whatsapp(Request $request, Solicitude $solicitude)
+    {
+        $this->authorizeAny($request, ['Ver Solicitudes Laboratorio', 'Crear Solicitudes Laboratorio', 'Editar Solicitudes Laboratorio']);
+
+        $datos = $request->validate([
+            'destinatario' => 'required|in:PACIENTE,MEDICO',
+            // Número ya normalizado por la pantalla: solo dígitos, con prefijo de país.
+            'telefono' => ['required', 'string', 'regex:/^\d{11,15}$/'],
+            'numero_manual' => 'nullable|boolean',
+        ], [
+            'telefono.regex' => 'El número de celular no es válido',
+        ]);
+        $solicitude->loadMissing(['paciente:id,nombre_completo', 'doctor:id,nombre']);
+
+        if ($datos['destinatario'] === 'MEDICO') {
+            if (! $solicitude->doctor || NombreMedico::sinAsignar($solicitude->doctor->nombre)) {
+                abort(422, 'Esta solicitud no tiene médico asignado: no hay nombre ni número de celular para enviar el resultado.');
+            }
+            if (! preg_match('/^591\d{8}$/', $datos['telefono'])) {
+                abort(422, 'El celular del médico debe tener 8 dígitos (número de Bolivia)');
+            }
+        }
+
+        $solicitude->auditEvent = 'whatsapp';
+        $solicitude->isCustomEvent = true;
+        $solicitude->auditCustomOld = [];
+        $solicitude->auditCustomNew = [
+            'destinatario' => $datos['destinatario'] === 'MEDICO' ? 'MÉDICO' : 'PACIENTE',
+            'nombre_destinatario' => $datos['destinatario'] === 'MEDICO' ? $solicitude->doctor->nombre : $solicitude->paciente?->nombre_completo,
+            'telefono' => $datos['telefono'],
+            'numero_manual' => (bool) ($datos['numero_manual'] ?? false),
+            'estado' => 'ENVÍO INICIADO',
+        ];
+        Event::dispatch(new AuditCustom($solicitude));
+        $solicitude->isCustomEvent = false;
+        $solicitude->auditCustomNew = [];
+
+        return response()->json([
+            'enlace' => rtrim(config('app.frontend_url'), '/').'/verificacion/'.$solicitude->codigo_verificacion,
+            'laboratorio_celular' => config('laboratorio.celular') ?: null,
+            // Para el saludo «Estimado(a) Dr(a). …», sin el título que ya traiga el nombre.
+            'nombre_saludo' => $datos['destinatario'] === 'MEDICO' ? NombreMedico::paraSaludo($solicitude->doctor->nombre) : null,
+        ]);
+    }
+
     public function auditoria(Request $request, Solicitude $solicitude)
     {
         $this->authorizeAny($request, ['Ver Solicitudes Laboratorio', 'Editar Solicitudes Laboratorio']);
@@ -324,12 +380,14 @@ class SolicitudeController extends Controller
                     'nuevo' => $nuevos[$campo] ?? null,
                 ])->values();
 
-            $entidad = match ($audit->auditable_type) {
-                SolicitudLaboratorioResultado::class => 'Resultado: '.($valores['nombre'] ?? '#'.$audit->auditable_id),
-                SolicitudLaboratorioItem::class => 'Prueba: '.($valores['producto_nombre'] ?? '#'.$audit->auditable_id),
-                SolicitudLaboratorioPerfil::class => 'Perfil: '.($valores['nombre'] ?? '#'.$audit->auditable_id),
-                default => 'Solicitud '.($valores['codigo_solicitud'] ?? '#'.$audit->auditable_id),
-            };
+            $entidad = $audit->event === 'whatsapp'
+                ? 'Envío por WhatsApp a '.(($valores['destinatario'] ?? '') === 'MÉDICO' ? 'médico' : 'paciente')
+                : match ($audit->auditable_type) {
+                    SolicitudLaboratorioResultado::class => 'Resultado: '.($valores['nombre'] ?? '#'.$audit->auditable_id),
+                    SolicitudLaboratorioItem::class => 'Prueba: '.($valores['producto_nombre'] ?? '#'.$audit->auditable_id),
+                    SolicitudLaboratorioPerfil::class => 'Perfil: '.($valores['nombre'] ?? '#'.$audit->auditable_id),
+                    default => 'Solicitud '.($valores['codigo_solicitud'] ?? '#'.$audit->auditable_id),
+                };
             $usuario = $usuarios->get($audit->user_id);
 
             return [

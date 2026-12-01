@@ -144,6 +144,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/solicitudes-laboratorio', [SolicitudeController::class, 'index']);
     Route::post('/solicitudes-laboratorio', [SolicitudeController::class, 'store']);
     Route::get('/solicitudes-laboratorio/{solicitude}/auditoria', [SolicitudeController::class, 'auditoria']);
+    Route::post('/solicitudes-laboratorio/{solicitude}/whatsapp', [SolicitudeController::class, 'whatsapp']);
     Route::get('/solicitudes-laboratorio/{solicitude}/pdf', [SolicitudeController::class, 'pdf']);
     Route::get('/solicitudes-laboratorio/{solicitude}/impresion', [SolicitudeController::class, 'impresion']);
     Route::put('/solicitudes-laboratorio/{solicitude}', [SolicitudeController::class, 'update']);

@@ -724,13 +724,13 @@ async function abrirAuditoria () {
 }
 
 function etiquetaEventoAuditoria (evento) {
-  return { created: 'Creado', updated: 'Modificado', deleted: 'Eliminado', restored: 'Restaurado' }[evento] || evento
+  return { created: 'Creado', updated: 'Modificado', deleted: 'Eliminado', restored: 'Restaurado', whatsapp: 'WhatsApp' }[evento] || evento
 }
 function iconoEventoAuditoria (evento) {
-  return { created: 'add_circle', updated: 'edit', deleted: 'delete', restored: 'restore' }[evento] || 'history'
+  return { created: 'add_circle', updated: 'edit', deleted: 'delete', restored: 'restore', whatsapp: 'chat' }[evento] || 'history'
 }
 function colorEventoAuditoria (evento) {
-  return { created: 'positive', updated: 'orange-8', deleted: 'negative', restored: 'teal' }[evento] || 'grey-7'
+  return { created: 'positive', updated: 'orange-8', deleted: 'negative', restored: 'teal', whatsapp: 'green-8' }[evento] || 'grey-7'
 }
 function etiquetaCampoAuditoria (campo) {
   const etiquetas = {
@@ -740,6 +740,8 @@ function etiquetaCampoAuditoria (campo) {
     observaciones: 'Observaciones', codigo_solicitud: 'Código de solicitud', total: 'Total',
     codigo_laboratorio: 'Código laboratorio',
     nombre: 'Dato', unidad: 'Unidad', metodo: 'Método', muestra: 'Muestra', rango_referencia: 'Referencia',
+    // Envío por WhatsApp (envío iniciado: wa.me no confirma la entrega)
+    destinatario: 'Destinatario', nombre_destinatario: 'Nombre', telefono: 'Número usado', numero_manual: 'Número ingresado a mano',
   }
   return etiquetas[campo] || campo.replaceAll('_', ' ')
 }

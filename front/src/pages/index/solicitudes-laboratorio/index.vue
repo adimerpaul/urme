@@ -76,8 +76,18 @@
               <q-item clickable v-close-popup @click="enviarWhatsApp(props.row)">
                 <q-item-section avatar><q-icon name="chat" color="positive" /></q-item-section>
                 <q-item-section>
-                  <q-item-label>Enviar por WhatsApp</q-item-label>
+                  <q-item-label>Enviar por WhatsApp a Paciente</q-item-label>
                   <q-item-label caption>{{ props.row.paciente?.telefono || 'PACIENTE SIN TELÉFONO' }}</q-item-label>
+                </q-item-section>
+              </q-item>
+              <!-- Siempre visible: sin médico avisa; sin celular válido pide el número para este envío. -->
+              <q-item clickable v-close-popup @click="enviarWhatsAppMedico(props.row)">
+                <q-item-section avatar><q-icon name="chat" color="positive" /></q-item-section>
+                <q-item-section>
+                  <q-item-label>Enviar por WhatsApp a Médico</q-item-label>
+                  <q-item-label caption>
+                    {{ !props.row.doctor ? 'SIN MÉDICO ASIGNADO' : (props.row.doctor.telefono || 'MÉDICO SIN CELULAR') }}
+                  </q-item-label>
                 </q-item-section>
               </q-item>
               <q-item v-if="canEditar && props.row.estado === 'CREADO'" clickable v-close-popup
@@ -95,6 +105,32 @@
         </q-td>
       </template>
     </q-table>
+
+    <!-- Celular del médico solo para este envío: no se guarda en su ficha. -->
+    <q-dialog v-model="celularDialog.abierto" persistent>
+      <q-card style="width:min(94vw,420px)">
+        <q-card-section class="row items-center bg-positive text-white q-py-sm">
+          <q-icon name="chat" class="q-mr-sm" />
+          <span class="text-subtitle2 text-weight-bold">Enviar por WhatsApp a Médico</span>
+          <q-space /><q-btn flat round dense icon="close" v-close-popup />
+        </q-card-section>
+        <q-form @submit.prevent="confirmarCelularMedico">
+          <q-card-section class="q-pa-md">
+            <div class="text-body2 q-mb-sm">
+              El Dr(a). <b>{{ celularDialog.nombre }}</b> no tiene un celular registrado.
+              Ingrese el número para este envío.
+            </div>
+            <q-input v-model="celularDialog.numero" label="Celular *" dense outlined autofocus
+                     inputmode="tel" hint="8 dígitos, por ejemplo 71234567. No se guarda en la ficha del médico."
+                     :rules="[v => !!normalizarCelularBolivia(v) || 'Ingrese un celular de 8 dígitos (Bolivia)']" />
+          </q-card-section>
+          <q-card-actions align="right" class="q-px-md q-pb-md">
+            <q-btn flat no-caps label="Cancelar" v-close-popup />
+            <q-btn type="submit" no-caps color="positive" icon="send" label="Abrir WhatsApp" />
+          </q-card-actions>
+        </q-form>
+      </q-card>
+    </q-dialog>
 
     <q-dialog v-model="detalleDialog">
       <q-card style="width:min(94vw,850px);max-width:850px">
@@ -152,6 +188,7 @@ import { computed, getCurrentInstance, ref } from 'vue'
 import { nowBoliviaDateTimeInput } from '../../../addons/dateTime'
 import { imprimirRotuloSolicitudLaboratorio } from '../../../addons/solicitudLaboratorioRotuloPrint'
 import { imprimirSolicitudLaboratorio } from '../../../addons/solicitudLaboratorioPrint'
+import { normalizarCelularBolivia, normalizarTelefono } from '../../../addons/telefono'
 
 const { proxy } = getCurrentInstance()
 const tableRef = ref(null)
@@ -264,18 +301,90 @@ async function enviarWhatsApp (row) {
 
     setTimeout(() => URL.revokeObjectURL(urlArchivo), 60000)
     proxy.$alert.success('PDF descargado y chat de WhatsApp abierto')
+    // Registro en la auditoría de la solicitud («envío iniciado»): no cambia el envío.
+    registrarEnvio(row, 'PACIENTE', telefono, false)
+      .catch(() => proxy.$alert.warning('El envío se abrió, pero no se pudo registrar en la auditoría'))
   } catch (error) {
     ventanaWhatsApp?.close()
     proxy.$alert.error(error.response?.data?.message || 'No se pudo preparar el envío por WhatsApp')
   }
 }
-function normalizarTelefono (value) {
-  let numero = String(value || '').replace(/\D/g, '')
-  if (!numero || numero === '0') return null
-  if (numero.startsWith('00')) numero = numero.slice(2)
-  if (numero.length === 8) numero = `591${numero}`
-  if (numero.startsWith('0') && numero.length === 9) numero = `591${numero.slice(1)}`
-  return numero.length >= 11 && numero.length <= 15 ? numero : null
+
+/** Registra el envío en la auditoría y devuelve el enlace de verificación y el celular del laboratorio. */
+async function registrarEnvio (row, destinatario, telefono, numeroManual) {
+  const { data } = await proxy.$axios.post(`solicitudes-laboratorio/${row.id}/whatsapp`, {
+    destinatario, telefono, numero_manual: numeroManual,
+  })
+  return data
+}
+
+function fechaDMY (fecha) {
+  const [anio, mes, dia] = String(fecha || '').slice(0, 10).split('-')
+  return dia ? `${dia}/${mes}/${anio}` : '—'
+}
+
+// ── Enviar por WhatsApp a médico ──────────────────────────────────
+const celularDialog = ref({ abierto: false, row: null, nombre: '', numero: '' })
+
+function enviarWhatsAppMedico (row) {
+  const doctor = row.doctor
+  if (!doctor || String(doctor.nombre || '').trim().toUpperCase() === 'NO ASIGNADO') {
+    proxy.$alert.warning('Esta solicitud no tiene médico asignado: no hay nombre ni número de celular para enviar el resultado.')
+    return
+  }
+  const celular = normalizarCelularBolivia(doctor.telefono)
+  if (celular) {
+    abrirWhatsAppMedico(row, celular, false)
+    return
+  }
+  celularDialog.value = { abierto: true, row, nombre: doctor.nombre, numero: '' }
+}
+
+function confirmarCelularMedico () {
+  const celular = normalizarCelularBolivia(celularDialog.value.numero)
+  if (!celular) {
+    proxy.$alert.error('Ingrese un celular de 8 dígitos (Bolivia)')
+    return
+  }
+  const row = celularDialog.value.row
+  celularDialog.value.abierto = false
+  abrirWhatsAppMedico(row, celular, true)
+}
+
+/** Registra el envío y abre wa.me con el mensaje para el médico (enlace de verificación del informe). */
+async function abrirWhatsAppMedico (row, celular, numeroManual) {
+  // Se abre la pestaña antes de esperar al servidor, para que el navegador no la bloquee.
+  const ventanaWhatsApp = window.open('', '_blank')
+  try {
+    const { enlace, laboratorio_celular: celularLaboratorio, nombre_saludo: nombreSaludo } = await registrarEnvio(row, 'MEDICO', celular, numeroManual)
+    const mensaje = mensajeMedico(row, enlace, celularLaboratorio, nombreSaludo)
+    const whatsappUrl = `https://wa.me/${celular}?text=${encodeURIComponent(mensaje)}`
+    if (ventanaWhatsApp) ventanaWhatsApp.location.href = whatsappUrl
+    else window.open(whatsappUrl, '_blank')
+    proxy.$alert.success('Chat de WhatsApp abierto con el médico')
+  } catch (error) {
+    ventanaWhatsApp?.close()
+    proxy.$alert.error(error.response?.data?.message || 'No se pudo preparar el envío por WhatsApp')
+  }
+}
+
+/* nombreSaludo: el nombre sin «DR.», «DRA.», «DOCTOR»… (lo arma el backend; la ficha no cambia). */
+function mensajeMedico (row, enlace, celularLaboratorio, nombreSaludo) {
+  return [
+    `Estimado(a) Dr(a). ${nombreSaludo || row.doctor?.nombre || ''}:`,
+    '',
+    'Le saludamos del Laboratorio de Diagnóstico Clínico URME. Ponemos a su disposición los resultados de laboratorio de su paciente:',
+    '',
+    `Paciente: ${row.paciente?.nombre_completo || ''}`,
+    `Código: ${row.codigo_completo}`,
+    `Fecha de solicitud: ${fechaDMY(row.fecha_solicitud)}`,
+    '',
+    'Puede consultar el informe aquí:',
+    enlace,
+    '',
+    'Ante cualquier consulta, estamos a su disposición.',
+    celularLaboratorio ? `Laboratorio URME · ${celularLaboratorio}` : 'Laboratorio URME',
+  ].join('\n')
 }
 function eliminar (row) {
   proxy.$alert.dialog(`¿Eliminar la solicitud ${row.codigo_completo}?`).onOk(async () => {

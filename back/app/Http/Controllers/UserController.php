@@ -44,6 +44,7 @@ class UserController extends Controller
     {
         return [
             'lab_perfiles_habilitado' => (bool) config('laboratorio.perfiles_habilitado'),
+            'lab_compras_habilitado' => (bool) config('laboratorio.compras_habilitado'),
         ];
     }
 

@@ -143,6 +143,12 @@ const CLASIFICACION = [
     '2026_11_18_000100_add_arqueo_efectivo_to_cierres_caja_table' => ['ESQUEMA', 'cierres_caja + formula y cifras del arqueo de efectivo (todas nullable; los cierres existentes quedan en null)'],
     '2026_11_18_000200_add_anulado_to_ventas_table' => ['ESQUEMA', 'ventas + anulado_en, anulado_por_id (nullable, clave foránea)'],
     '2026_11_18_000300_add_anular_ventas_caja_cerrada_permission' => ['DATOS', 'agrega el permiso Anular Ventas Caja Cerrada + admin (no modifica filas existentes)'],
+    '2026_11_30_000100_create_lab_compras_table' => ['ESQUEMA', 'crea lab_compras (vacía; claves foráneas a users y proveedores)'],
+    '2026_11_30_000200_create_lab_compra_detalles_table' => ['ESQUEMA', 'crea lab_compra_detalles (vacía; claves foráneas a lab_compras y reactivos)'],
+    '2026_11_30_000300_create_lab_consumos_table' => ['ESQUEMA', 'crea lab_consumos (vacía; claves foráneas a reactivos, lotes, solicitudes, ítems, productos y users)'],
+    '2026_11_30_000400_create_lab_salidas_tables' => ['ESQUEMA', 'crea lab_salidas y lab_salida_detalles (vacías)'],
+    '2026_11_30_000500_add_tipo_to_reactivos_table' => ['ESQUEMA', 'reactivos + tipo (default REACTIVO, índice); ninguna otra columna cambia'],
+    '2026_11_30_000600_add_lab_compras_permissions' => ['DATOS aditiva (permisos)', 'inserta 6 permisos de compras e inventario de laboratorio (firstOrCreate, idempotente) y los da a admin; no modifica permisos ni roles existentes'],
 ];
 
 $base = $raiz.'/database/migrations';
@@ -158,6 +164,7 @@ $pendientes = $archivos->reject(fn ($m) => $ejecutadas->has($m));
 $riesgo = [];
 foreach ($pendientes as $m) {
     [$tipo, $detalle] = CLASIFICACION[$m] ?? ['SIN CLASIFICAR', 'revisar a mano antes de aplicar'];
+    // «DATOS aditiva (permisos)» solo inserta filas nuevas: se muestra, pero no cuenta como riesgo.
     $marca = $tipo === 'DATOS' ? ($neutralizada($m) ? 'DATOS (neutralizada, sin efecto)' : 'DATOS') : $tipo;
     if (($tipo === 'DATOS' && ! $neutralizada($m)) || $tipo === 'SIN CLASIFICAR' || $tipo === 'ESQUEMA-DESTRUCTIVO') {
         $riesgo[] = $m;

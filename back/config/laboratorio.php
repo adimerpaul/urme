@@ -17,4 +17,9 @@ return [
     // no ofrece perfiles y sus endpoints responden 404.
     'perfiles_habilitado' => filter_var(env('LAB_PERFILES_HABILITADO', false), FILTER_VALIDATE_BOOLEAN),
 
+    // Compras e inventario de laboratorio (docs/ANALISIS_COMPRAS_LABORATORIO.md §8).
+    // Apagado: sus pantallas y endpoints no existen y las solicitudes no descuentan
+    // reactivos; reactivos y kardex funcionan como antes.
+    'compras_habilitado' => filter_var(env('LAB_COMPRAS_HABILITADO', false), FILTER_VALIDATE_BOOLEAN),
+
 ];

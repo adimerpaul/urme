@@ -425,6 +425,22 @@ revisar antes de seguir.
 
 ## 8. Variables nuevas de `.env` y caché de configuración
 
+### Variables obligatorias del `back/.env` de producción
+
+| Variable | Valor | Por qué |
+|---|---|---|
+| `FRONTEND_URL` | La **dirección pública** del frontend, por ejemplo `https://urme.ejemplo.bo` (sin `/` final) | De ella dependen el **QR del informe** de laboratorio y el **enlace de WhatsApp** (a paciente y a médico), que apuntan a `{FRONTEND_URL}/verificacion/{código}` (`config/app.php` → `frontend_url`, usado en `SolicitudeController`). Si falta, vale `http://localhost:9000` y el QR y los enlaces no abren fuera del servidor. |
+
+Comprobar antes de salir del modo mantenimiento:
+
+```bash
+php artisan tinker --execute="echo config('app.frontend_url');"
+```
+
+Debe mostrar la dirección pública, nunca `localhost`.
+
+### Variables nuevas
+
 Agregar al `back/.env` de producción:
 
 ```
@@ -745,4 +761,52 @@ Revertir en orden inverso con `migrate:rollback --path=…` (`000300`, `000200`,
 `000100`). Se pierden las cifras del arqueo de los cierres hechos con la fórmula
 nueva y los datos de quién y cuándo anuló; `monto_sistema` y `diferencia` siguen
 guardados como antes.
+
+---
+
+## Anexo: compras e inventario de laboratorio (2026-11-30, en desarrollo)
+
+Diseño en `docs/ANALISIS_COMPRAS_LABORATORIO.md` §8. Todo se despliega con el
+interruptor **apagado**: `LAB_COMPRAS_HABILITADO=false` en `back/.env` (si falta,
+también vale `false`). Apagado, el sistema funciona como antes: las pantallas y
+los endpoints de compras de laboratorio no existen (404) y las solicitudes no
+descuentan reactivos. Farmacia no cambia en ningún caso.
+
+### Migraciones (Fase 1), de a una y siempre con `--pretend` antes
+
+| Migración | Tipo | Qué hace |
+|---|---|---|
+| `2026_11_30_000100_create_lab_compras_table` | ESQUEMA | Crea `lab_compras` (vacía). |
+| `2026_11_30_000200_create_lab_compra_detalles_table` | ESQUEMA | Crea `lab_compra_detalles` (los lotes; vacía). |
+| `2026_11_30_000300_create_lab_consumos_table` | ESQUEMA | Crea `lab_consumos` (vacía). |
+| `2026_11_30_000400_create_lab_salidas_tables` | ESQUEMA | Crea `lab_salidas` y `lab_salida_detalles` (vacías). |
+| `2026_11_30_000500_add_tipo_to_reactivos_table` | ESQUEMA | `reactivos` + `tipo` (por defecto `REACTIVO`). Las filas existentes toman ese valor; ninguna otra columna cambia. |
+| `2026_11_30_000600_add_lab_compras_permissions` | DATOS aditiva (permisos) | Inserta 6 permisos (Ver, Crear y Anular Compras Laboratorio; Ver Inventario Laboratorio; Registrar y Anular Salidas Laboratorio) con `firstOrCreate` y se los da a `admin`. Idempotente; no modifica permisos ni roles existentes. Su `down()` quita solo esos 6. |
+
+```bash
+php artisan migrate --pretend --path=database/migrations/2026_11_30_000100_create_lab_compras_table.php
+php artisan migrate --path=database/migrations/2026_11_30_000100_create_lab_compras_table.php
+php artisan migrate --pretend --path=database/migrations/2026_11_30_000200_create_lab_compra_detalles_table.php
+php artisan migrate --path=database/migrations/2026_11_30_000200_create_lab_compra_detalles_table.php
+php artisan migrate --pretend --path=database/migrations/2026_11_30_000300_create_lab_consumos_table.php
+php artisan migrate --path=database/migrations/2026_11_30_000300_create_lab_consumos_table.php
+php artisan migrate --pretend --path=database/migrations/2026_11_30_000400_create_lab_salidas_tables.php
+php artisan migrate --path=database/migrations/2026_11_30_000400_create_lab_salidas_tables.php
+php artisan migrate --pretend --path=database/migrations/2026_11_30_000500_add_tipo_to_reactivos_table.php
+php artisan migrate --path=database/migrations/2026_11_30_000500_add_tipo_to_reactivos_table.php
+php artisan migrate --pretend --path=database/migrations/2026_11_30_000600_add_lab_compras_permissions.php
+php artisan migrate --path=database/migrations/2026_11_30_000600_add_lab_compras_permissions.php
+```
+
+El `--pretend` de las cinco primeras debe mostrar solo `create table`, `alter
+table … add constraint/index` sobre las tablas nuevas y el `alter table
+reactivos add tipo`; el de la sexta, solo `insert into permissions` (y la
+limpieza de la caché de permisos). Probadas en `urme_prueba`: las 45 tablas
+existentes no cambian y en `permissions`, `model_has_permissions`, `migrations`
+y `reactivos` las filas anteriores quedan idénticas.
+
+### Volver atrás
+
+`migrate:rollback --path=…` en orden inverso (`000600` … `000100`). Se pierden
+las compras, lotes, consumos y salidas de laboratorio que se hayan registrado.
 

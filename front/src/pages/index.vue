@@ -240,6 +240,7 @@ const menuSections = [
       { title: 'Kardex de reactivos', icon: 'table_chart', link: '/reactivos-kardex' },
       { title: 'Compras de laboratorio', icon: 'shopping_basket', link: '/laboratorio-compras', interruptor: 'comprasLaboratorio' },
       { title: 'Nueva compra de laboratorio', icon: 'add_shopping_cart', link: '/laboratorio-compras/crear', interruptor: 'comprasLaboratorio' },
+      { title: 'Bajas y salidas por uso', icon: 'output', link: '/laboratorio-salidas', interruptor: 'comprasLaboratorio' },
       { title: 'Laboratorios creados', icon: 'assignment', link: '/solicitudes-laboratorio' },
       { title: 'Reportes generales', icon: 'assessment', link: '/reportes-laboratorio' },
       { title: 'Crear laboratorio', icon: 'post_add', link: '/solicitudes-laboratorio/nueva' },

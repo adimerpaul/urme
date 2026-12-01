@@ -13,6 +13,7 @@ use App\Http\Controllers\InternacionItemController;
 use App\Http\Controllers\LabCompraController;
 use App\Http\Controllers\LaboratorioReporteController;
 use App\Http\Controllers\LabProveedorController;
+use App\Http\Controllers\LabSalidaController;
 use App\Http\Controllers\PacienteCompraController;
 use App\Http\Controllers\PacienteController;
 use App\Http\Controllers\ProductoController;
@@ -170,6 +171,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/laboratorio/compras/{id}/export-excel', [LabCompraController::class, 'exportDetalleExcel'])->whereNumber('id');
     Route::get('/laboratorio/compras/{id}', [LabCompraController::class, 'show'])->whereNumber('id');
     Route::delete('/laboratorio/compras/{id}', [LabCompraController::class, 'destroy'])->whereNumber('id');
+    Route::get('/laboratorio/salidas/form-data', [LabSalidaController::class, 'formData']);
+    Route::get('/laboratorio/salidas/lotes', [LabSalidaController::class, 'lotes']);
+    Route::get('/laboratorio/salidas/export-excel', [LabSalidaController::class, 'exportExcel']);
+    Route::get('/laboratorio/salidas', [LabSalidaController::class, 'index']);
+    Route::post('/laboratorio/salidas', [LabSalidaController::class, 'store']);
+    Route::get('/laboratorio/salidas/{id}', [LabSalidaController::class, 'show'])->whereNumber('id');
+    Route::delete('/laboratorio/salidas/{id}', [LabSalidaController::class, 'destroy'])->whereNumber('id');
 
     // Derivaciones de laboratorio
     Route::get('/derivaciones/form-data', [DerivacionController::class, 'formData']);

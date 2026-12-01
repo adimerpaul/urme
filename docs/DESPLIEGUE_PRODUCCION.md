@@ -814,6 +814,24 @@ Usa las tablas de la Fase 1; no agrega migraciones. Con el interruptor en
 los endpoints responden 404. Las compras, proveedores y permisos de farmacia
 no cambian.
 
+### Fase 3: bajas y salidas por uso
+
+Pantallas «Bajas y salidas por uso» y «Nueva baja o salida por uso», y los
+endpoints `/api/laboratorio/salidas`. Una migración de esquema, después de las
+seis de la Fase 1:
+
+| Migración | Tipo | Qué hace |
+|---|---|---|
+| `2026_12_01_000100_add_motivo_anulacion_to_lab_salidas_table` | ESQUEMA | `lab_salidas` + `motivo_anulacion` (nullable). |
+
+```bash
+php artisan migrate --pretend --path=database/migrations/2026_12_01_000100_add_motivo_anulacion_to_lab_salidas_table.php
+php artisan migrate --path=database/migrations/2026_12_01_000100_add_motivo_anulacion_to_lab_salidas_table.php
+```
+
+El `--pretend` debe mostrar solo `alter table lab_salidas add motivo_anulacion`.
+Las bajas de farmacia (`bajas`, `baja_detalles`) no cambian.
+
 ### Volver atrás
 
 `migrate:rollback --path=…` en orden inverso (`000600` … `000100`). Se pierden

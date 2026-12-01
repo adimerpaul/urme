@@ -594,6 +594,40 @@ en SQLite basta verificar que no se pase del saldo); costo unitario.
 - **Pruebas:** salida mayor que el saldo (422), anulación que devuelve el
   saldo, baja de un lote vencido, motivo obligatorio según el tipo.
 
+**Como quedó implementada (2026-12-01):**
+- **Motivos** (decisión del 2026-12-01; reemplazan la lista de §6, que tenía
+  OTRO):
+  - BAJA: VENCIMIENTO, DAÑO, PÉRDIDA;
+  - SALIDA POR USO (`tipo = USO`): INSUMOS, REPETICIÓN, CONTROL DE CALIDAD,
+    CALIBRACIÓN.
+
+  El motivo es obligatorio y debe corresponder al tipo. La observación es
+  opcional.
+- **Validaciones de cada lote**, dentro de la transacción y con
+  `lockForUpdate`:
+  - el lote debe estar vigente (compra activa);
+  - la suma de las líneas del mismo lote no puede superar su saldo;
+  - en una salida por uso, el lote no puede estar vencido a la fecha de la
+    salida (sí se puede dar de baja);
+  - la salida no puede ser anterior al ingreso del lote;
+  - la fecha de la salida no puede ser futura.
+- **Lotes:** la pantalla los muestra en orden FEFO y sugiere el primero que se
+  puede usar.
+- **Anulación:** pide motivo; la columna se agregó con la migración
+  `2026_12_01_000100`, porque la tabla de la Fase 1 no la tenía.
+- **Listado:**
+  - filtros por fechas, tipo, motivo, reactivo y estado;
+  - resumen con el costo de bajas y de salidas por uso (Σ cantidad × costo
+    del lote);
+  - detalle, impresión y Excel (una fila por lote).
+- **Detalle de la compra (Fase 2):** muestra las salidas de cada lote, incluidas
+  las anuladas.
+- **Permisos:**
+  - ver: «Ver Inventario Laboratorio», «Registrar Salidas Laboratorio» o
+    «Anular Salidas Laboratorio»;
+  - registrar: «Registrar Salidas Laboratorio»;
+  - anular: «Anular Salidas Laboratorio».
+
 ### Fase 4: consumo automático desde las solicitudes
 
 **Servicio `App\Services\ConsumoLaboratorio`:**

@@ -72,7 +72,10 @@ class LabCompraController extends Controller
         $this->habilitado();
         $this->req($request, 'Ver Compras Laboratorio');
 
-        $compra = LabCompra::with([...self::RELACIONES, 'detalles.reactivo:id,codigo,nombre,unidad,tipo'])->findOrFail($id);
+        $compra = LabCompra::with([...self::RELACIONES, 'detalles.reactivo:id,codigo,nombre,unidad,tipo',
+            // Bajas y salidas por uso de cada lote (Fase 3), activas y anuladas.
+            'detalles.salidaDetalles' => fn ($query) => $query->whereHas('salida')->orderBy('id'),
+            'detalles.salidaDetalles.salida:id,tipo,motivo,fecha_hora,estado'])->findOrFail($id);
         $movimientos = LabCompraDetalle::query()
             ->where('lab_compra_id', $compra->id)
             ->select('id')

@@ -9,14 +9,15 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Esquema mínimo en SQLite en memoria para las pruebas de compras e inventario
  * de laboratorio: las tablas previas que necesitan (con las columnas que se
- * usan) y luego las migraciones reales 2026_11_30_000100-000500. No ejecuta el
+ * usan) y luego las migraciones reales de laboratorio (MIGRACIONES). No ejecuta el
  * resto de las migraciones ni toca datos reales.
  */
 class EsquemaLaboratorio
 {
     public const MIGRACIONES = [
-        '000100_create_lab_compras_table', '000200_create_lab_compra_detalles_table', '000300_create_lab_consumos_table',
-        '000400_create_lab_salidas_tables', '000500_add_tipo_to_reactivos_table',
+        '2026_11_30_000100_create_lab_compras_table', '2026_11_30_000200_create_lab_compra_detalles_table',
+        '2026_11_30_000300_create_lab_consumos_table', '2026_11_30_000400_create_lab_salidas_tables',
+        '2026_11_30_000500_add_tipo_to_reactivos_table', '2026_12_01_000100_add_motivo_anulacion_to_lab_salidas_table',
     ];
 
     /** @param  Closure|null  $antesDeMigrar  se ejecuta con las tablas previas creadas, antes de las migraciones nuevas */
@@ -82,7 +83,7 @@ class EsquemaLaboratorio
             $antesDeMigrar();
         }
         foreach (self::MIGRACIONES as $migracion) {
-            (require database_path("migrations/2026_11_30_{$migracion}.php"))->up();
+            (require database_path("migrations/{$migracion}.php"))->up();
         }
     }
 }

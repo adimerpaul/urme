@@ -191,7 +191,8 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="d in detalle?.detalles || []" :key="d.id">
+              <template v-for="d in detalle?.detalles || []" :key="d.id">
+              <tr>
                 <td>{{ d.reactivo?.nombre }} <span class="text-grey-6">({{ d.reactivo?.unidad }})</span></td>
                 <td>{{ d.presentacion }}</td>
                 <td class="text-right">{{ num(d.cantidad_presentaciones) }}</td>
@@ -206,6 +207,20 @@
                 <td class="text-right">{{ num(d.salido) }}</td>
                 <td class="text-right text-weight-bold">{{ num(d.saldo) }}</td>
               </tr>
+              <!-- Bajas y salidas por uso del lote (activas y anuladas) -->
+              <tr v-if="d.salida_detalles?.length" class="bg-grey-1">
+                <td colspan="13" class="q-py-xs">
+                  <span class="text-grey-7 q-mr-sm">Salidas del lote:</span>
+                  <q-chip v-for="s in d.salida_detalles" :key="s.id" dense square
+                          :color="s.salida.estado === 'ANULADO' ? 'grey-3' : (s.salida.tipo === 'BAJA' ? 'red-1' : 'blue-1')"
+                          :text-color="s.salida.estado === 'ANULADO' ? 'grey-6' : (s.salida.tipo === 'BAJA' ? 'negative' : 'primary')"
+                          :class="s.salida.estado === 'ANULADO' ? 'text-strike' : ''">
+                    #{{ s.salida.id }} {{ s.salida.tipo === 'USO' ? 'USO' : 'BAJA' }} · {{ s.salida.motivo }} · {{ num(s.cantidad) }}
+                    · {{ formatFecha(s.salida.fecha_hora) }}{{ s.salida.estado === 'ANULADO' ? ' · ANULADA' : '' }}
+                  </q-chip>
+                </td>
+              </tr>
+              </template>
             </tbody>
           </q-markup-table>
           <div class="text-right text-subtitle1 q-mt-sm">Total: <b>{{ money(detalle?.total) }} Bs</b></div>

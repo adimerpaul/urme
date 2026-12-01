@@ -43,4 +43,10 @@ class LabCompraDetalle extends Model implements AuditableContract
     {
         return $this->belongsTo(Reactivo::class)->withTrashed();
     }
+
+    /** Bajas y salidas por uso de este lote (activas y anuladas). */
+    public function salidaDetalles()
+    {
+        return $this->hasMany(LabSalidaDetalle::class);
+    }
 }

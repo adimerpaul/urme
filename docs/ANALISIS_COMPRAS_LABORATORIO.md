@@ -558,6 +558,27 @@ en SQLite basta verificar que no se pase del saldo); costo unitario.
 - 404 con el interruptor apagado;
 - permisos.
 
+**Reglas agregadas al implementar la Fase 2 (2026-11-30):**
+- **Apertura antes de la primera compra.** Una compra normal de un reactivo
+  **sin lotes y con `stock_actual` > 0** se rechaza: «Primero cargue el
+  inventario inicial». Si no, el stock registrado antes del inventario se
+  perdería. Los reactivos con `stock_actual` = 0 se pueden comprar
+  directamente; su primera compra es el corte.
+- **Compra anterior al conteo.** Una compra con fecha anterior a la apertura
+  de alguno de sus reactivos se rechaza, porque lo comprado antes del conteo
+  ya está incluido en él.
+- **Corte de consumo** (`StockLaboratorio::inicioInventario` /
+  `debeDescontar`, para la Fase 4): es la fecha y hora de la apertura
+  vigente; sin apertura, la de la primera compra activa; sin lotes, el
+  reactivo no descuenta. Si la apertura se anula (solo es posible sin
+  movimientos), se puede volver a cargar.
+- **Rutas y permisos:**
+  - endpoints bajo `/api/laboratorio/compras` y `/api/laboratorio/proveedores`
+    (`LabCompraController`, `LabProveedorController`);
+  - pantallas `/laboratorio-compras`, `/laboratorio-compras/crear` y
+    `/laboratorio-compras/apertura`;
+  - el menú usa el getter `comprasLaboratorio` del store.
+
 ### Fase 3: salidas manuales (bajas y salidas por uso)
 
 - **Backend** (`LabSalidaController`):

@@ -193,6 +193,60 @@ class StockLaboratorio
             ->values();
     }
 
+    /** Lotes vigentes (lote y compra sin borrar, compra ACTIVO), sin columnas de saldo. */
+    private static function lotesVigentes(): Builder
+    {
+        return DB::table('lab_compra_detalles')
+            ->join('lab_compras', 'lab_compras.id', '=', 'lab_compra_detalles.lab_compra_id')
+            ->whereNull('lab_compra_detalles.deleted_at')
+            ->whereNull('lab_compras.deleted_at')
+            ->where('lab_compras.estado', 'ACTIVO');
+    }
+
+    /** De los reactivos dados, los que ya tienen algún lote vigente. */
+    public static function reactivosConLotes(array $reactivoIds): array
+    {
+        return self::lotesVigentes()
+            ->whereIn('lab_compra_detalles.reactivo_id', $reactivoIds)
+            ->distinct()
+            ->pluck('lab_compra_detalles.reactivo_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /**
+     * Corte de consumo (docs/ANALISIS_COMPRAS_LABORATORIO.md §7.3): momento desde
+     * el que el reactivo descuenta. Es la fecha de su compra de apertura vigente
+     * (el conteo físico ya incluye lo consumido antes); sin apertura, la de su
+     * primera compra activa; sin lotes vigentes, null (todavía no descuenta).
+     */
+    public static function inicioInventario(int $reactivoId): ?Carbon
+    {
+        $fecha = self::fechaApertura($reactivoId)
+            ?? self::lotesVigentes()->where('lab_compra_detalles.reactivo_id', $reactivoId)->min('lab_compras.fecha_hora');
+
+        return $fecha ? Carbon::parse($fecha) : null;
+    }
+
+    /** Fecha y hora de la compra de apertura vigente del reactivo (el conteo físico), o null. */
+    public static function fechaApertura(int $reactivoId): ?Carbon
+    {
+        $fecha = self::lotesVigentes()
+            ->where('lab_compra_detalles.reactivo_id', $reactivoId)
+            ->where('lab_compras.es_apertura', true)
+            ->min('lab_compras.fecha_hora');
+
+        return $fecha ? Carbon::parse($fecha) : null;
+    }
+
+    /** Si una solicitud creada en $creadaEn debe descontar este reactivo (Fase 4). */
+    public static function debeDescontar(int $reactivoId, $creadaEn): bool
+    {
+        $inicio = self::inicioInventario($reactivoId);
+
+        return $inicio !== null && Carbon::parse($creadaEn)->greaterThanOrEqualTo($inicio);
+    }
+
     /**
      * Cálculo de una línea de compra: el lote ingresa en la unidad del reactivo.
      *   cantidad = presentaciones × contenido; total = presentaciones × precio;

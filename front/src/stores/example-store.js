@@ -15,6 +15,8 @@ export const useCounterStore = defineStore('counter', {
       return state.permissions.includes(perm)
     },
     perfilesLaboratorio: (state) => state.configuracion.lab_perfiles_habilitado === true,
+    // Compras e inventario de laboratorio (LAB_COMPRAS_HABILITADO).
+    comprasLaboratorio: (state) => state.configuracion.lab_compras_habilitado === true,
   },
 
   actions: {

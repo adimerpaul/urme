@@ -11,7 +11,10 @@ class Reactivo extends Model implements Auditable
 {
     use AuditableTrait, SoftDeletes;
 
-    protected $fillable = ['codigo', 'nombre', 'unidad', 'stock_actual', 'stock_minimo', 'estado', 'descripcion'];
+    protected $fillable = ['codigo', 'nombre', 'unidad', 'tipo', 'stock_actual', 'stock_minimo', 'estado', 'descripcion'];
+
+    /** REACTIVO (se vincula a exámenes) o INSUMO (tubos, guantes: sin exámenes). */
+    public const TIPOS = ['REACTIVO', 'INSUMO'];
 
     protected $hidden = ['created_at', 'updated_at', 'deleted_at'];
 
@@ -56,5 +59,11 @@ class Reactivo extends Model implements Auditable
     public function servicios()
     {
         return $this->hasMany(ServicioLaboratorioReactivo::class);
+    }
+
+    /** Lotes de compras de laboratorio (el saldo, con App\Services\StockLaboratorio). */
+    public function lotes()
+    {
+        return $this->hasMany(LabCompraDetalle::class);
     }
 }

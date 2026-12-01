@@ -238,6 +238,8 @@ const menuSections = [
       { title: 'Catálogo de pruebas', icon: 'science', link: '/laboratorio' },
       { title: 'Reactivos', icon: 'vaccines', link: '/reactivos' },
       { title: 'Kardex de reactivos', icon: 'table_chart', link: '/reactivos-kardex' },
+      { title: 'Compras de laboratorio', icon: 'shopping_basket', link: '/laboratorio-compras', interruptor: 'comprasLaboratorio' },
+      { title: 'Nueva compra de laboratorio', icon: 'add_shopping_cart', link: '/laboratorio-compras/crear', interruptor: 'comprasLaboratorio' },
       { title: 'Laboratorios creados', icon: 'assignment', link: '/solicitudes-laboratorio' },
       { title: 'Reportes generales', icon: 'assessment', link: '/reportes-laboratorio' },
       { title: 'Crear laboratorio', icon: 'post_add', link: '/solicitudes-laboratorio/nueva' },
@@ -259,7 +261,9 @@ function toggleLeftDrawer () {
 
 function visibleSectionLinks (section) {
   return section.links.filter(link =>
-    hasPermission(userPermissions.value, permissionForPath(link.link))
+    hasPermission(userPermissions.value, permissionForPath(link.link)) &&
+    // `interruptor`: getter del store que debe estar encendido (p. ej. comprasLaboratorio).
+    (!link.interruptor || proxy.$store[link.interruptor] === true)
   )
 }
 

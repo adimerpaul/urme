@@ -2,69 +2,21 @@
 
 use App\Services\StockLaboratorio;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Tests\Support\EsquemaLaboratorio;
 
 /*
  * Saldo de laboratorio por lote (Fase 1 de docs/ANALISIS_COMPRAS_LABORATORIO.md).
- * Esquema mínimo en SQLite + las migraciones nuevas reales (sin la de permisos):
- * no ejecuta el resto de las migraciones ni toca datos reales.
+ * Esquema mínimo en SQLite + las migraciones nuevas reales (Tests\Support\EsquemaLaboratorio).
  */
 beforeEach(function () {
-    config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
-    app('db')->purge('sqlite');
-
-    Schema::create('users', function ($t) {
-        $t->id();
-        $t->string('name');
-        $t->timestamps();
+    EsquemaLaboratorio::crear(function () {
+        DB::table('reactivos')->insert([
+            ['id' => 1, 'codigo' => 'R-1', 'nombre' => 'GLUCOSA', 'unidad' => 'ML', 'stock_actual' => 480, 'stock_minimo' => 50],
+            ['id' => 2, 'codigo' => 'R-2', 'nombre' => 'TIRAS DE ORINA', 'unidad' => 'TIRA', 'stock_actual' => 30, 'stock_minimo' => 10],
+        ]);
+        // Filas previas a la columna `tipo`.
+        $this->reactivosAntes = DB::table('reactivos')->orderBy('id')->get()->map(fn ($fila) => (array) $fila)->all();
     });
-    Schema::create('proveedores', function ($t) {
-        $t->id();
-        $t->string('nombre');
-        $t->timestamps();
-        $t->softDeletes();
-    });
-    Schema::create('productos', function ($t) {
-        $t->id();
-        $t->string('nombre');
-        $t->timestamps();
-        $t->softDeletes();
-    });
-    Schema::create('solicitudes', function ($t) {
-        $t->id();
-        $t->timestamps();
-        $t->softDeletes();
-    });
-    Schema::create('solicitud_laboratorio_items', function ($t) {
-        $t->id();
-        $t->foreignId('solicitude_id')->constrained('solicitudes');
-        $t->timestamps();
-        $t->softDeletes();
-    });
-    // `reactivos` como la crea 2026_09_02_000800, con filas previas a la columna `tipo`.
-    Schema::create('reactivos', function ($t) {
-        $t->id();
-        $t->string('codigo')->nullable();
-        $t->string('nombre');
-        $t->string('unidad', 30);
-        $t->decimal('stock_actual', 12, 3)->default(0);
-        $t->decimal('stock_minimo', 12, 3)->default(0);
-        $t->string('estado', 20)->default('ACTIVO');
-        $t->text('descripcion')->nullable();
-        $t->timestamps();
-        $t->softDeletes();
-    });
-    DB::table('users')->insert(['id' => 1, 'name' => 'LABORATORISTA']);
-    DB::table('reactivos')->insert([
-        ['id' => 1, 'codigo' => 'R-1', 'nombre' => 'GLUCOSA', 'unidad' => 'ML', 'stock_actual' => 480, 'stock_minimo' => 50],
-        ['id' => 2, 'codigo' => 'R-2', 'nombre' => 'TIRAS DE ORINA', 'unidad' => 'TIRA', 'stock_actual' => 30, 'stock_minimo' => 10],
-    ]);
-    $this->reactivosAntes = DB::table('reactivos')->orderBy('id')->get()->map(fn ($fila) => (array) $fila)->all();
-
-    foreach (['000100_create_lab_compras_table', '000200_create_lab_compra_detalles_table', '000300_create_lab_consumos_table',
-        '000400_create_lab_salidas_tables', '000500_add_tipo_to_reactivos_table'] as $migracion) {
-        (require database_path("migrations/2026_11_30_{$migracion}.php"))->up();
-    }
 
     // Una compra con sus lotes: [reactivo, cantidad, vencimiento|null]. Devuelve los ids de los lotes.
     $this->compra = function (array $lotes, string $estado = 'ACTIVO', string $fecha = '2026-11-01 08:00:00', bool $borrada = false): array {

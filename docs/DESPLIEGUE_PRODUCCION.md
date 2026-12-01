@@ -805,6 +805,15 @@ limpieza de la caché de permisos). Probadas en `urme_prueba`: las 45 tablas
 existentes no cambian y en `permissions`, `model_has_permissions`, `migrations`
 y `reactivos` las filas anteriores quedan idénticas.
 
+### Fase 2: compras de laboratorio (sin migraciones)
+
+Pantallas «Compras de laboratorio», «Nueva compra de laboratorio» e «Inventario
+inicial», y los endpoints `/api/laboratorio/compras` y `/api/laboratorio/proveedores`.
+Usa las tablas de la Fase 1; no agrega migraciones. Con el interruptor en
+`false` no aparecen en el menú, las páginas muestran «Módulo no habilitado» y
+los endpoints responden 404. Las compras, proveedores y permisos de farmacia
+no cambian.
+
 ### Volver atrás
 
 `migrate:rollback --path=…` en orden inverso (`000600` … `000100`). Se pierden

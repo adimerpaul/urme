@@ -10,7 +10,9 @@ use App\Http\Controllers\DerivacionController;
 use App\Http\Controllers\DoctorController;
 use App\Http\Controllers\InternacionController;
 use App\Http\Controllers\InternacionItemController;
+use App\Http\Controllers\LabCompraController;
 use App\Http\Controllers\LaboratorioReporteController;
+use App\Http\Controllers\LabProveedorController;
 use App\Http\Controllers\PacienteCompraController;
 use App\Http\Controllers\PacienteController;
 use App\Http\Controllers\ProductoController;
@@ -156,6 +158,18 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/reactivos-kardex', [ReactivoKardexController::class, 'index']);
     Route::get('/reactivos/form-data', [ReactivoController::class, 'formData']);
     Route::apiResource('reactivos', ReactivoController::class);
+
+    // Compras de laboratorio (LAB_COMPRAS_HABILITADO; apagado responden 404). Fijas antes de {id}.
+    Route::get('/laboratorio/proveedores', [LabProveedorController::class, 'index']);
+    Route::post('/laboratorio/proveedores', [LabProveedorController::class, 'store']);
+    Route::get('/laboratorio/compras/form-data', [LabCompraController::class, 'formData']);
+    Route::get('/laboratorio/compras/export-excel', [LabCompraController::class, 'exportExcel']);
+    Route::post('/laboratorio/compras/apertura', [LabCompraController::class, 'apertura']);
+    Route::get('/laboratorio/compras', [LabCompraController::class, 'index']);
+    Route::post('/laboratorio/compras', [LabCompraController::class, 'store']);
+    Route::get('/laboratorio/compras/{id}/export-excel', [LabCompraController::class, 'exportDetalleExcel'])->whereNumber('id');
+    Route::get('/laboratorio/compras/{id}', [LabCompraController::class, 'show'])->whereNumber('id');
+    Route::delete('/laboratorio/compras/{id}', [LabCompraController::class, 'destroy'])->whereNumber('id');
 
     // Derivaciones de laboratorio
     Route::get('/derivaciones/form-data', [DerivacionController::class, 'formData']);

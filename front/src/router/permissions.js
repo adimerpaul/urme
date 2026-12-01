@@ -34,6 +34,10 @@ export const routePermissions = [
   { path: '/reportes-laboratorio', can: 'Ver Solicitudes Laboratorio' },
   { path: '/reactivos', can: 'Ver Reactivos' },
   { path: '/reactivos-kardex', can: 'Ver Reactivos' },
+  // Compras de laboratorio: además, solo con LAB_COMPRAS_HABILITADO (menú y páginas).
+  { path: '/laboratorio-compras/crear', can: 'Crear Compras Laboratorio' },
+  { path: '/laboratorio-compras/apertura', can: 'Crear Compras Laboratorio' },
+  { path: '/laboratorio-compras', can: 'Ver Compras Laboratorio' },
   { path: '/solicitudes-laboratorio/nueva', can: 'Crear Solicitudes Laboratorio' },
   { path: '/solicitudes-laboratorio', can: 'Ver Solicitudes Laboratorio' },
   { path: '/derivaciones', can: 'Ver Derivaciones' },

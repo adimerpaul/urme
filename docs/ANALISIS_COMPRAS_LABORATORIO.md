@@ -423,8 +423,11 @@ el valor cambia, así que es una aproximación.
    misma reversión (lo cubre una prueba, §8 Fase 4).
 4. **Hace falta un corte con la apertura.** Las solicitudes creadas **antes**
    de la compra de apertura ya están reflejadas en el conteo físico de esa
-   apertura. Si se editan después, no deben descontar: solo descuentan las
-   solicitudes con `created_at` igual o posterior a la apertura del reactivo.
+   apertura. Si se editan después, no deben descontar.
+   - **Implementado (2026-12-01):** el corte compara la **fecha y hora de la
+     solicitud** (`fecha_solicitud` + `hora_solicitud`) con la apertura del
+     reactivo, no `created_at`. Así lo pidió la decisión de la Fase 4: «una
+     solicitud cuya fecha es anterior a la apertura no consume».
 5. **Faltante de stock.** No se puede impedir guardar el resultado de un
    paciente por falta de stock en el sistema. Lo que no alcance con los lotes
    queda como un consumo **sin lote**: descuenta del stock del reactivo, que
@@ -681,6 +684,37 @@ revertirSolicitud(Solicitude $s, string $motivo): void   // destroy; y la futura
 - faltante → consumo sin lote y aviso;
 - interruptor apagado → nada;
 - examen dentro de un perfil → consume por examen.
+
+**Como quedó implementada (2026-12-01):**
+- **Servicio:** `App\Services\ConsumoLaboratorio::sincronizar()` se llama en
+  `store` y `update` dentro de la transacción del guardado, después de
+  `syncLaboratorios`. `revertirSolicitud()` se llama en `destroy`, en una
+  transacción junto con el borrado.
+- **Con el interruptor en `false` no hace nada:** `destroy` mantiene el camino
+  de siempre.
+- **El guardado nunca falla por el consumo.** El consumo corre en un savepoint:
+  si algo falla, se deshace solo el consumo, se registra el error (`report`) y
+  la respuesta trae un aviso.
+- **Faltantes:** van en `avisos_inventario`, que solo aparece si hay alguno, y
+  la pantalla los muestra como advertencias. Sin faltantes, la respuesta es
+  igual a la de antes.
+- **Conciliación por ítem**, con el «resultado cargado» de §7.3 (sin fórmula,
+  valor no vacío; los valores por defecto cuentan):
+  - un ítem con resultado y sin consumos activos, consume;
+  - un ítem quitado revierte con EXAMEN QUITADO;
+  - un ítem sin resultados revierte con RESULTADOS BORRADOS;
+  - un ítem con consumos activos no se recalcula.
+- **Reactivos que no consumen:** los que tienen cantidad 0 y los eliminados.
+- **Bloqueos:** los lotes de todos los reactivos involucrados se bloquean una
+  sola vez, en orden, para evitar bloqueos cruzados.
+- **Medición en `urme_prueba`** (solicitud de 40 exámenes y 93 resultados;
+  medianas de 5; `php -S` local):
+
+  | | Antes | Interruptor en `false` | Interruptor en `true` |
+  |---|---|---|---|
+  | Crear | 1172 ms | 1145 ms | 1191 ms |
+  | Editar sin cambios | 698 ms | 708 ms | 724 ms |
+  | Eliminar | 478 ms | 471 ms | 469 ms |
 
 ### Fase 5: reactivos, alertas, kardex y reportes
 

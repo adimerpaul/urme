@@ -1127,6 +1127,8 @@ async function guardarConfirmado () {
       : await proxy.$axios.post('solicitudes-laboratorio', payload)
     proxy.$alert.success(`Laboratorio ${data.codigo_completo} ${editId.value ? 'actualizado' : 'creado'}`)
     ;(data.avisos || []).forEach(aviso => proxy.$alert.warning(aviso))
+    // Consumo de reactivos (solo con el inventario de laboratorio encendido): faltantes.
+    ;(data.avisos_inventario || []).forEach(aviso => proxy.$alert.warning(aviso))
     try {
       await imprimirSolicitudLaboratorio(proxy.$axios, data.id)
     } catch {

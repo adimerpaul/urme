@@ -832,6 +832,20 @@ php artisan migrate --path=database/migrations/2026_12_01_000100_add_motivo_anul
 El `--pretend` debe mostrar solo `alter table lab_salidas add motivo_anulacion`.
 Las bajas de farmacia (`bajas`, `baja_detalles`) no cambian.
 
+### Fase 4: consumo automático desde las solicitudes (sin migraciones)
+
+Al guardar, editar o eliminar una solicitud de laboratorio con el interruptor
+en `true`, se registran o revierten los consumos de reactivos. El guardado
+nunca falla por el consumo: si falta stock, lo que falta queda como consumo
+«sin lote» y la pantalla muestra un aviso. Con `false`, las solicitudes se
+guardan exactamente como antes (verificado comparando las respuestas de la API
+en `urme_prueba`).
+
+**Al encender:** cargar primero la apertura (inventario inicial) de cada
+reactivo. Las solicitudes con fecha anterior a la apertura no consumen, y las
+que ya existían solo consumen si se vuelven a guardar con el interruptor
+encendido y con fecha posterior a la apertura.
+
 ### Volver atrás
 
 `migrate:rollback --path=…` en orden inverso (`000600` … `000100`). Se pierden

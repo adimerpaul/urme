@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use Closure;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -47,23 +48,52 @@ class EsquemaLaboratorio
             $t->timestamps();
             $t->softDeletes();
         });
-        Schema::create('productos', function ($t) {
-            $t->id();
-            $t->string('nombre');
-            $t->timestamps();
-            $t->softDeletes();
-        });
-        Schema::create('solicitudes', function ($t) {
-            $t->id();
-            $t->timestamps();
-            $t->softDeletes();
-        });
-        Schema::create('solicitud_laboratorio_items', function ($t) {
-            $t->id();
-            $t->foreignId('solicitude_id')->constrained('solicitudes');
-            $t->timestamps();
-            $t->softDeletes();
-        });
+        // Catálogo y solicitudes con las columnas que usa SolicitudeController (como en PerfilSolicitudTest).
+        $tabla = function (string $nombre, Closure $columnas, bool $soft = true) {
+            Schema::create($nombre, function (Blueprint $table) use ($columnas, $soft) {
+                $table->id();
+                $columnas($table);
+                $table->timestamps();
+                $soft && $table->softDeletes();
+            });
+        };
+        $textos = fn (array $campos) => fn (Blueprint $t) => array_map(fn ($campo) => $t->string($campo)->nullable(), $campos);
+        $tabla('tipo_producto_padres', fn ($t) => [$t->string('nombre'), $t->string('color')->nullable(), $t->string('icono')->nullable(),
+            $t->boolean('es_laboratorio')->default(false), $t->integer('orden')->default(0)]);
+        $tabla('tipo_productos', fn ($t) => [$t->unsignedBigInteger('tipo_producto_padre_id')->nullable(), $t->string('nombre'),
+            $t->string('color')->nullable(), $t->boolean('es_laboratorio')->default(false), $t->integer('orden')->default(0)]);
+        $tabla('productos', fn ($t) => [$t->string('codigo')->nullable(), $t->string('nombre'), $t->string('nombre_comercial')->nullable(),
+            $t->text('descripcion')->nullable(), $t->string('marca')->nullable(), $t->unsignedBigInteger('fabricante_id')->nullable(),
+            $t->unsignedBigInteger('unidad_id')->nullable(), $t->unsignedBigInteger('tipo_producto_id')->nullable(),
+            $t->string('grupo_reporte')->nullable(), $t->integer('orden_reporte')->nullable(), $t->decimal('precio', 10, 2)->default(0),
+            $t->decimal('precio_seguro', 12, 2)->nullable(), $t->boolean('es_perfil')->default(false)]);
+        $tabla('producto_perfil_items', fn ($t) => [$t->unsignedBigInteger('perfil_id'), $t->unsignedBigInteger('producto_id'),
+            $t->integer('orden')->default(0)], false);
+        $tabla('producto_laboratorio_datos', fn ($t) => [$t->unsignedBigInteger('producto_id'), $t->string('nombre'),
+            $t->string('nombre_variable'), $t->string('unidad')->nullable(), $t->string('metodo')->nullable(), $t->string('muestra')->nullable(),
+            $t->text('rango_referencia')->nullable(), $t->string('valor_defecto')->nullable(), $t->integer('orden')->default(0),
+            $t->boolean('visible')->default(true)]);
+        $tabla('producto_laboratorio_formulas', $textos(['producto_id', 'producto_laboratorio_dato_id', 'nombre', 'nombre_variable', 'formula', 'unidad', 'orden', 'visible']));
+        $tabla('producto_laboratorio_dato_opciones', $textos(['producto_laboratorio_dato_id', 'valor', 'orden']));
+        $tabla('producto_laboratorio_validaciones', $textos(['producto_id', 'expresion', 'operador', 'valor', 'valor_hasta', 'mensaje', 'activo', 'orden']));
+        $tabla('pacientes', $textos(['seguro_id', 'nombre_completo', 'sexo', 'fecha_nacimiento', 'ci', 'estado', 'direccion', 'telefono']));
+        $tabla('internaciones', $textos(['paciente_id', 'fecha_ingreso', 'fecha_alta']));
+        $tabla('solicitudes', fn ($t) => [$t->unsignedBigInteger('paciente_id')->nullable(), $t->unsignedBigInteger('doctor_id')->nullable(),
+            $t->unsignedBigInteger('user_id')->nullable(), $t->string('codigo_solicitud')->nullable(), $t->string('codigo_verificacion')->nullable(),
+            $t->string('codigo_laboratorio')->nullable(), $t->date('fecha_solicitud')->nullable(), $t->string('hora_solicitud')->nullable(),
+            $t->string('diagnostico_clinico')->nullable(), $t->text('observaciones')->nullable(), $t->string('estado')->default('CREADO'),
+            $t->decimal('total', 12, 2)->default(0)]);
+        $tabla('solicitud_laboratorio_perfiles', fn ($t) => [$t->unsignedBigInteger('solicitude_id'),
+            $t->unsignedBigInteger('perfil_producto_id')->nullable(), $t->string('nombre'), $t->decimal('precio', 10, 2)->default(0),
+            $t->integer('orden')->default(0)]);
+        $tabla('solicitud_laboratorio_items', fn ($t) => [$t->foreignId('solicitude_id')->constrained('solicitudes'),
+            $t->unsignedBigInteger('producto_id')->nullable(), $t->unsignedBigInteger('solicitud_laboratorio_perfil_id')->nullable(),
+            $t->string('producto_nombre')->nullable(), $t->decimal('precio', 10, 2)->default(0), $t->integer('orden')->default(0)]);
+        $tabla('solicitud_laboratorio_resultados', fn ($t) => [$t->unsignedBigInteger('solicitud_laboratorio_item_id'),
+            $t->unsignedBigInteger('producto_laboratorio_dato_id')->nullable(), $t->string('nombre'), $t->string('nombre_variable'),
+            $t->string('unidad')->nullable(), $t->string('metodo')->nullable(), $t->string('muestra')->nullable(),
+            $t->text('rango_referencia')->nullable(), $t->text('formula')->nullable(), $t->text('valor')->nullable(),
+            $t->integer('orden')->default(0), $t->boolean('visible')->default(true)]);
         // `reactivos` como la crea 2026_09_02_000800 (sin `tipo`).
         Schema::create('reactivos', function ($t) {
             $t->id();
@@ -77,6 +107,8 @@ class EsquemaLaboratorio
             $t->timestamps();
             $t->softDeletes();
         });
+        $tabla('servicio_laboratorio_reactivos', fn ($t) => [$t->unsignedBigInteger('producto_id'), $t->unsignedBigInteger('reactivo_id'),
+            $t->decimal('cantidad', 12, 4)]);
         DB::table('users')->insert(['id' => 1, 'name' => 'LABORATORISTA', 'username' => 'lab']);
 
         if ($antesDeMigrar) {

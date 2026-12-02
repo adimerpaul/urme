@@ -11,6 +11,7 @@ use App\Models\SolicitudLaboratorioPerfil;
 use App\Models\SolicitudLaboratorioResultado;
 use App\Models\User;
 use App\Models\Venta;
+use App\Services\ConsumoLaboratorio;
 use App\Support\NombreMedico;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
@@ -163,7 +164,8 @@ class SolicitudeController extends Controller
         $this->authorizeAny($request, 'Crear Solicitudes Laboratorio');
         [$validated, $plan, $valores] = $this->validatedPayload($request);
 
-        $solicitud = DB::transaction(function () use ($validated, $plan, $request, $valores) {
+        $avisosInventario = [];
+        $solicitud = DB::transaction(function () use ($validated, $plan, $request, $valores, &$avisosInventario) {
             $solicitud = Solicitude::create([
                 ...collect($validated)->except(['producto_ids', 'resultados'])->all(),
                 'user_id' => $request->user()->id,
@@ -174,11 +176,14 @@ class SolicitudeController extends Controller
                 'codigo_solicitud' => 'LAB-'.$solicitud->fecha_solicitud->format('Ymd').'-'.str_pad((string) $solicitud->id, 5, '0', STR_PAD_LEFT),
             ]);
             $this->syncLaboratorios($solicitud, $plan, $valores);
+            // Consumo de reactivos (solo con LAB_COMPRAS_HABILITADO; nunca hace fallar el guardado).
+            $avisosInventario = ConsumoLaboratorio::sincronizar($solicitud, $request->user()->id);
 
             return $solicitud;
         });
 
-        return response()->json($this->conAvisos($solicitud->load(['paciente', 'doctor', 'laboratorioPerfiles', 'laboratorioItems.resultados']), $plan), 201);
+        return response()->json($this->conAvisosInventario(
+            $this->conAvisos($solicitud->load(['paciente', 'doctor', 'laboratorioPerfiles', 'laboratorioItems.resultados']), $plan), $avisosInventario), 201);
     }
 
     public function show(Request $request, Solicitude $solicitude)
@@ -200,21 +205,34 @@ class SolicitudeController extends Controller
         );
         [$validated, $plan, $valores] = $this->validatedPayload($request, $solicitude);
 
-        DB::transaction(function () use ($solicitude, $validated, $plan, $valores) {
+        $avisosInventario = [];
+        DB::transaction(function () use ($solicitude, $validated, $plan, $valores, $request, &$avisosInventario) {
             $solicitude->update([
                 ...collect($validated)->except(['producto_ids', 'resultados'])->all(),
                 'total' => $plan['total'],
             ]);
             $this->syncLaboratorios($solicitude, $plan, $valores);
+            // Concilia el consumo: exámenes nuevos consumen, quitados o vaciados revierten.
+            $avisosInventario = ConsumoLaboratorio::sincronizar($solicitude, $request->user()->id);
         });
 
-        return response()->json($this->conAvisos($solicitude->load(['paciente', 'doctor', 'laboratorioPerfiles', 'laboratorioItems.resultados']), $plan));
+        return response()->json($this->conAvisosInventario(
+            $this->conAvisos($solicitude->load(['paciente', 'doctor', 'laboratorioPerfiles', 'laboratorioItems.resultados']), $plan), $avisosInventario));
     }
 
     /** Agrega los avisos de la expansión (exámenes compartidos) a la respuesta, si los hay. */
     private function conAvisos(Solicitude $solicitud, array $plan): Solicitude
     {
         return $plan['avisos'] ? $solicitud->setAttribute('avisos', $plan['avisos']) : $solicitud;
+    }
+
+    /**
+     * Avisos del consumo de reactivos (faltantes), solo si los hay: con
+     * LAB_COMPRAS_HABILITADO=false nunca hay y la respuesta queda igual que antes.
+     */
+    private function conAvisosInventario(Solicitude $solicitud, array $avisos): Solicitude
+    {
+        return $avisos ? $solicitud->setAttribute('avisos_inventario', $avisos) : $solicitud;
     }
 
     public function pdf(Request $request, Solicitude $solicitude)
@@ -450,7 +468,17 @@ class SolicitudeController extends Controller
     {
         $this->authorizeAny($request, 'Eliminar Solicitudes Laboratorio');
         abort_unless($solicitude->estado === 'CREADO', 422, 'Solo se pueden eliminar solicitudes en estado CREADO.');
-        $solicitude->delete();
+        if (! config('laboratorio.compras_habilitado')) {
+            $solicitude->delete();
+
+            return response()->json(['message' => 'Solicitud eliminada']);
+        }
+
+        // Con el inventario de laboratorio encendido, sus consumos se revierten en la misma transacción.
+        DB::transaction(function () use ($request, $solicitude) {
+            ConsumoLaboratorio::revertirSolicitud($solicitude, $request->user()->id, ConsumoLaboratorio::SOLICITUD_ELIMINADA);
+            $solicitude->delete();
+        });
 
         return response()->json(['message' => 'Solicitud eliminada']);
     }

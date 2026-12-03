@@ -39,6 +39,8 @@ export const routePermissions = [
   { path: '/laboratorio-compras/apertura', can: 'Crear Compras Laboratorio' },
   { path: '/laboratorio-compras', can: 'Ver Compras Laboratorio' },
   { path: '/laboratorio-salidas/crear', can: 'Registrar Salidas Laboratorio' },
+  { path: '/laboratorio-alertas', can: 'Ver Inventario Laboratorio' },
+  { path: '/laboratorio-reportes', can: 'Ver Inventario Laboratorio' },
   { path: '/laboratorio-salidas', can: ['Ver Inventario Laboratorio', 'Registrar Salidas Laboratorio', 'Anular Salidas Laboratorio'] },
   { path: '/solicitudes-laboratorio/nueva', can: 'Crear Solicitudes Laboratorio' },
   { path: '/solicitudes-laboratorio', can: 'Ver Solicitudes Laboratorio' },

@@ -263,7 +263,10 @@ it('un error del consumo no impide guardar la solicitud: se deshace solo el cons
 
     expect(Solicitude::find($datos['id']))->not->toBeNull()
         ->and($datos['laboratorio_items'][0]['resultados'][0]['valor'])->toBe('90')
-        ->and($datos['avisos_inventario'][0])->toStartWith('No se pudo registrar el consumo de reactivos de la solicitud LAB-20261201-');
+        ->and($datos['avisos_inventario'][0])->toStartWith('No se pudo registrar el consumo de reactivos de la solicitud LAB-20261201-')
+        // El error queda registrado para las alertas (Fase 5).
+        ->and(DB::table('lab_consumo_errores')->whereNull('resuelto_en')->get(['solicitude_id', 'operacion'])->map(fn ($e) => (array) $e)->all())
+        ->toEqual([['solicitude_id' => $datos['id'], 'operacion' => 'GUARDAR']]);
 });
 
 it('no se puede anular la compra cuyos lotes tienen consumos', function () {

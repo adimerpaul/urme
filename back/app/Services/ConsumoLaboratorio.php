@@ -50,7 +50,7 @@ class ConsumoLaboratorio
             return [];
         }
 
-        return self::seguro(fn () => self::conciliar($solicitud, $userId), $solicitud);
+        return self::seguro(fn () => self::conciliar($solicitud, $userId), $solicitud, $userId, 'GUARDAR');
     }
 
     /** Revierte todos los consumos activos de la solicitud (eliminación o futura anulación). */
@@ -64,7 +64,7 @@ class ConsumoLaboratorio
             self::revertir(DB::table('lab_consumos')->where('solicitude_id', $solicitud->id), $userId, $motivo);
 
             return [];
-        }, $solicitud);
+        }, $solicitud, $userId, 'ELIMINAR');
     }
 
     /** Ítems (ids) que cuentan como «con resultado cargado». */
@@ -86,13 +86,34 @@ class ConsumoLaboratorio
             ->all();
     }
 
-    /** Savepoint propio: un error del consumo deshace solo el consumo, nunca el guardado. */
-    private static function seguro(callable $accion, Solicitude $solicitud): array
+    /**
+     * Savepoint propio: un error del consumo deshace solo el consumo, nunca el
+     * guardado. El error queda en lab_consumo_errores (alerta de la Fase 5) y se
+     * da por resuelto cuando la solicitud vuelve a procesarse sin error.
+     */
+    private static function seguro(callable $accion, Solicitude $solicitud, ?int $userId, string $operacion): array
     {
         try {
-            return DB::transaction($accion);
+            $avisos = DB::transaction($accion);
+            DB::table('lab_consumo_errores')->where('solicitude_id', $solicitud->id)->whereNull('resuelto_en')
+                ->update(['resuelto_en' => now(), 'updated_at' => now()]);
+
+            return $avisos;
         } catch (Throwable $e) {
             report($e);
+            try {
+                DB::table('lab_consumo_errores')->insert([
+                    'solicitude_id' => $solicitud->id,
+                    'codigo_solicitud' => $solicitud->codigo_solicitud,
+                    'operacion' => $operacion,
+                    'mensaje' => mb_substr($e->getMessage(), 0, 2000),
+                    'user_id' => $userId,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            } catch (Throwable $registro) {
+                report($registro);
+            }
 
             return ["No se pudo registrar el consumo de reactivos de la solicitud {$solicitud->codigo_solicitud}. La solicitud se guardó; avise al administrador."];
         }

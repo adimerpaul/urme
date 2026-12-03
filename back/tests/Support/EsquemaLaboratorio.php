@@ -19,6 +19,7 @@ class EsquemaLaboratorio
         '2026_11_30_000100_create_lab_compras_table', '2026_11_30_000200_create_lab_compra_detalles_table',
         '2026_11_30_000300_create_lab_consumos_table', '2026_11_30_000400_create_lab_salidas_tables',
         '2026_11_30_000500_add_tipo_to_reactivos_table', '2026_12_01_000100_add_motivo_anulacion_to_lab_salidas_table',
+        '2026_12_02_000100_create_lab_consumo_errores_table',
     ];
 
     /** @param  Closure|null  $antesDeMigrar  se ejecuta con las tablas previas creadas, antes de las migraciones nuevas */

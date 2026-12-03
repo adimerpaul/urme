@@ -769,6 +769,48 @@ revertirSolicitud(Solicitude $s, string $motivo): void   // destroy; y la futura
   - insumo con vínculos → 422;
   - con el interruptor encendido, `stock_actual` no cambia al editar.
 
+**Como quedó implementada (2026-12-02):**
+- **Movimientos:** `App\Services\KardexLaboratorio` arma, desde las tablas
+  `lab_*`, los movimientos de cada lote con su costo unitario:
+  - entradas: apertura y compra; reversión de un consumo; anulación de una
+    baja o de una salida;
+  - salidas: anulación de una compra; consumo; baja; salida por uso.
+
+  De ahí salen el kardex (saldo inicial, saldo acumulado en unidades y
+  valorizado) y el inventario a una fecha.
+- **Cuadre:** el saldo del kardex al final del período coincide con
+  `StockLaboratorio` y con el inventario valorizado. Lo cubre un test, y se
+  verificó en `urme_prueba` para todos los reactivos con inventario.
+- **Faltantes:** restan unidades con costo 0.
+- **Reportes** (`App\Services\ReportesLaboratorio`, `LabReporteController`,
+  `GET /laboratorio/reportes/{inventario|consumo|compras|salidas|kardex}`):
+  un formato común (título, resumen, secciones, columnas, filas, totales)
+  para pantalla, PDF (`reportes/laboratorio-inventario.blade.php`) y Excel
+  (`LabReporteExport`).
+- **Alertas** (`App\Services\AlertasLaboratorio`, `GET /laboratorio/alertas`):
+  - lotes por vencer (días configurables) y vencidos con saldo;
+  - stock en o bajo el mínimo, o negativo;
+  - faltantes;
+  - errores de consumo;
+  - solicitudes fuera del corte.
+
+  Se muestran en la pantalla «Alertas de inventario» y en una campana nueva
+  (`CampanaLaboratorio`), junto a la de farmacia.
+- **Errores de consumo:** la Fase 4 solo los registraba en el log. Ahora quedan
+  en `lab_consumo_errores` (migración `2026_12_02_000100`) y se marcan
+  resueltos cuando la solicitud se vuelve a guardar sin error.
+- **Reactivos (con el interruptor):**
+  - tipo, stock calculado (negativo en rojo), mínimo, próximo vencimiento y
+    estado del stock;
+  - `stock_actual` como «Stock histórico (antes del módulo)», de solo lectura:
+    el backend ya no lo exige ni lo modifica;
+  - un INSUMO no admite servicios;
+  - un reactivo con inventario no se elimina.
+  - **La cantidad por prueba se muestra en el formulario.** Estaba oculta y
+    siempre valía 1, pero desde la Fase 4 es la que se descuenta.
+- **Kardex:** con el interruptor, la pantalla usa el kardex nuevo; apagado,
+  sigue el de siempre.
+
 ### Fase 6: pruebas integrales y despliegue
 
 1. **`urme_prueba`:**

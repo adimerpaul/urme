@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Producto;
 use App\Models\Reactivo;
+use App\Services\StockLaboratorio;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -17,8 +18,32 @@ class ReactivoController extends Controller
         if ($q = trim((string) $request->input('q'))) {
             $query->where(fn ($sub) => $sub->where('nombre', 'like', "%{$q}%")->orWhere('codigo', 'like', "%{$q}%"));
         }
+        if (! self::inventarioHabilitado()) {
+            return response()->json($query->paginate(min((int) $request->input('per_page', 15), 100)));
+        }
 
-        return response()->json($query->paginate(min((int) $request->input('per_page', 15), 100)));
+        // Con el inventario de laboratorio: tipo, stock calculado, próximo vencimiento y estado del stock.
+        if (in_array($request->input('tipo'), Reactivo::TIPOS, true)) {
+            $query->where('tipo', $request->input('tipo'));
+        }
+        $pagina = $query->paginate(min((int) $request->input('per_page', 15), 100));
+        $ids = $pagina->getCollection()->pluck('id')->all();
+        $stock = StockLaboratorio::stockPorReactivo($ids);
+        $vence = StockLaboratorio::proximoVencimientoPorReactivo($ids);
+        $pagina->getCollection()->each(function (Reactivo $reactivo) use ($stock, $vence) {
+            $calculado = $stock->has($reactivo->id) ? $stock[$reactivo->id] : null;
+            $reactivo->setAttribute('stock', $calculado ?? 0.0);
+            $reactivo->setAttribute('tiene_inventario', $calculado !== null);
+            $reactivo->setAttribute('proximo_vencimiento', $vence[$reactivo->id] ?? null);
+            $reactivo->setAttribute('estado_stock', StockLaboratorio::estadoStock($calculado, (float) $reactivo->stock_minimo));
+        });
+
+        return response()->json($pagina);
+    }
+
+    private static function inventarioHabilitado(): bool
+    {
+        return (bool) config('laboratorio.compras_habilitado');
     }
 
     public function formData(Request $request)
@@ -67,6 +92,9 @@ class ReactivoController extends Controller
     public function destroy(Request $request, Reactivo $reactivo)
     {
         $this->authorizeAny($request, 'Eliminar Reactivos');
+        // Con el inventario de laboratorio, un reactivo con lotes o faltantes no se elimina (perdería su historial).
+        abort_if(self::inventarioHabilitado() && StockLaboratorio::stockPorReactivo([$reactivo->id])->has($reactivo->id), 422,
+            'El reactivo tiene inventario (lotes o consumos): no se puede eliminar. Márquelo como INACTIVO.');
         DB::transaction(function () use ($reactivo) {
             $reactivo->servicios()->delete();
             $reactivo->delete();
@@ -77,14 +105,23 @@ class ReactivoController extends Controller
 
     private function validated(Request $request): array
     {
-        $data = $request->validate([
+        $reglas = [
             'codigo' => ['nullable', 'string', 'max:50'], 'nombre' => ['required', 'string', 'max:255'],
             'unidad' => ['required', 'string', 'max:30'], 'stock_actual' => ['required', 'numeric', 'min:0'],
             'stock_minimo' => ['required', 'numeric', 'min:0'], 'estado' => ['required', 'in:ACTIVO,INACTIVO'],
             'descripcion' => ['nullable', 'string', 'max:1000'], 'servicios' => ['array'],
             'servicios.*.producto_id' => ['required', 'integer', 'distinct', 'exists:productos,id'],
             'servicios.*.cantidad' => ['required', 'numeric', 'gt:0'],
-        ]);
+        ];
+        if (self::inventarioHabilitado()) {
+            // stock_actual queda como dato histórico: ya no se edita (el stock es el calculado).
+            unset($reglas['stock_actual']);
+            $reglas['tipo'] = ['required', 'in:'.implode(',', Reactivo::TIPOS)];
+        }
+        $data = $request->validate($reglas);
+        if (($data['tipo'] ?? null) === 'INSUMO' && ! empty($data['servicios'])) {
+            throw ValidationException::withMessages(['servicios' => 'Un insumo no se vincula a exámenes: quite los servicios o cámbielo a REACTIVO.']);
+        }
 
         // El consumo se configura en los exámenes: un perfil no tiene reactivos propios.
         $perfiles = Producto::whereIn('id', collect($data['servicios'] ?? [])->pluck('producto_id'))

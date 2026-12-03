@@ -149,6 +149,7 @@ const CLASIFICACION = [
     '2026_11_30_000400_create_lab_salidas_tables' => ['ESQUEMA', 'crea lab_salidas y lab_salida_detalles (vacías)'],
     '2026_11_30_000500_add_tipo_to_reactivos_table' => ['ESQUEMA', 'reactivos + tipo (default REACTIVO, índice); ninguna otra columna cambia'],
     '2026_12_01_000100_add_motivo_anulacion_to_lab_salidas_table' => ['ESQUEMA', 'lab_salidas + motivo_anulacion (nullable)'],
+    '2026_12_02_000100_create_lab_consumo_errores_table' => ['ESQUEMA', 'crea lab_consumo_errores (vacía; errores del consumo automático para las alertas)'],
     '2026_11_30_000600_add_lab_compras_permissions' => ['DATOS aditiva (permisos)', 'inserta 6 permisos de compras e inventario de laboratorio (firstOrCreate, idempotente) y los da a admin; no modifica permisos ni roles existentes'],
 ];
 

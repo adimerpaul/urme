@@ -116,6 +116,35 @@ class StockLaboratorio
             ->mapWithKeys(fn ($id) => [$id => self::redondear(($lotes[$id] ?? 0) - ($faltantes[$id] ?? 0))]);
     }
 
+    /** Vencimiento más próximo entre los lotes con saldo, por reactivo_id (Y-m-d). */
+    public static function proximoVencimientoPorReactivo(?array $reactivoIds = null): Collection
+    {
+        return DB::query()
+            ->fromSub(self::lotesQuery()->reorder()
+                ->when($reactivoIds !== null, fn ($query) => $query->whereIn('lab_compra_detalles.reactivo_id', $reactivoIds)), 'lotes')
+            ->where('saldo', '>', 0)
+            ->whereNotNull('fecha_vencimiento')
+            ->groupBy('reactivo_id')
+            ->selectRaw('reactivo_id, MIN(fecha_vencimiento) as vence')
+            ->pluck('vence', 'reactivo_id')
+            ->map(fn ($fecha) => substr((string) $fecha, 0, 10));
+    }
+
+    /**
+     * Estado del stock calculado de un reactivo: SIN INVENTARIO (sin lotes ni
+     * faltantes), NEGATIVO, SIN STOCK, BAJO MÍNIMO u OK.
+     */
+    public static function estadoStock(?float $stock, float $minimo): string
+    {
+        return match (true) {
+            $stock === null => 'SIN INVENTARIO',
+            $stock < 0 => 'NEGATIVO',
+            $stock == 0 => 'SIN STOCK',
+            $minimo > 0 && $stock <= $minimo => 'BAJO MÍNIMO',
+            default => 'OK',
+        };
+    }
+
     public static function stockReactivo(int $reactivoId): float
     {
         return self::stockPorReactivo([$reactivoId])->get($reactivoId, 0.0);

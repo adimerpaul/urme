@@ -1,5 +1,8 @@
 <template>
   <q-page class="q-pa-sm">
+    <!-- Con el inventario de laboratorio encendido: kardex con lotes y saldos. Apagado: el kardex de siempre. -->
+    <KardexLaboratorio v-if="proxy.$store.comprasLaboratorio" />
+    <template v-else>
     <div class="row items-center q-mb-md">
       <div><div class="text-h6 text-weight-bold">Kardex de reactivos</div><div class="text-caption text-grey-7">Consumo por periodo calculado a partir de pruebas de laboratorio</div></div>
     </div>
@@ -39,11 +42,13 @@
       </q-table>
     </template>
     <q-banner v-else class="bg-grey-2">Selecciona un reactivo y un rango de fechas para consultar su kardex. Por defecto se muestra el mes actual.</q-banner>
+    </template>
   </q-page>
 </template>
 
 <script setup>
 import { computed, getCurrentInstance, ref } from 'vue'
+import KardexLaboratorio from '../../../components/laboratorio/KardexLaboratorio.vue'
 
 const { proxy } = getCurrentInstance()
 

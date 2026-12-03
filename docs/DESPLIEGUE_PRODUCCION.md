@@ -846,6 +846,30 @@ reactivo. Las solicitudes con fecha anterior a la apertura no consumen, y las
 que ya existían solo consumen si se vuelven a guardar con el interruptor
 encendido y con fecha posterior a la apertura.
 
+### Fase 5: reactivos, alertas, kardex y reportes
+
+Una migración de esquema:
+
+| Migración | Tipo | Qué hace |
+|---|---|---|
+| `2026_12_02_000100_create_lab_consumo_errores_table` | ESQUEMA | Crea `lab_consumo_errores` (vacía): errores del consumo automático, para las alertas. |
+
+```bash
+php artisan migrate --pretend --path=database/migrations/2026_12_02_000100_create_lab_consumo_errores_table.php
+php artisan migrate --path=database/migrations/2026_12_02_000100_create_lab_consumo_errores_table.php
+```
+
+**Debe aplicarse antes de encender el interruptor:** con `true`, cada guardado
+de una solicitud la consulta.
+
+Con el interruptor en `false`, Reactivos y el kardex se ven como antes y las
+pantallas «Alertas de inventario» y «Reportes de inventario», la campana y
+los endpoints `/api/laboratorio/alertas` y `/api/laboratorio/reportes/*` no
+aparecen (404).
+
+**Al encender:** revisar en Reactivos la **cantidad por prueba** de cada examen
+vinculado. Antes estaba oculta y valía 1; ahora es la que se descuenta.
+
 ### Volver atrás
 
 `migrate:rollback --path=…` en orden inverso (`000600` … `000100`). Se pierden

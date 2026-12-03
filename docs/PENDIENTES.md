@@ -23,6 +23,7 @@ revisan y, si corresponde, se corrigen desde la pantalla.
 | [Título del perfil al partirse un área posterior](#título-del-perfil-al-partirse-un-área-posterior-limitación-de-dompdf) | Baja | Laboratorio, si algún día se pide |
 | [Tests que fallan por causas previas](#tests-que-fallan-por-causas-previas) | Media | Desarrollo |
 | [Datos de prueba en `urme_prueba`](#limpieza-de-los-datos-de-prueba-de-urme_prueba) | Baja | Desarrollo |
+| [Regularizar faltantes de laboratorio](#regularizar-faltantes-de-laboratorio) | Media | Laboratorio, después de unas semanas de uso |
 
 ### Venta pagada sin vínculo con la solicitud de laboratorio
 
@@ -164,6 +165,15 @@ fechas de la API recortadas como texto en UTC.** Una sola observación, menor:
 - **Decide:** el responsable de reactivos, **desde la pantalla de Reactivos**:
   vincular cada uno al servicio de laboratorio correcto o quitar el vínculo. No
   se corrige por código ni por migración.
+- **Con el consumo automático (compras de laboratorio, 2026-12-02):**
+  - Los tres son vínculos de examen con **productos de farmacia**: como las
+    solicitudes no llevan esos productos, **nunca descuentan** el reactivo.
+  - `back/scripts/cantidades_reactivos.sql` los marca como «NO ES
+    LABORATORIO»; en `back`, el de R-009 también figura con «CANTIDAD 1».
+  - El bioquímico debe corregirlos en el **paso 2** de «Encender compras de
+    laboratorio» ([`DESPLIEGUE_PRODUCCION.md`](DESPLIEGUE_PRODUCCION.md)), al
+    revisar la cantidad por prueba: vincular el examen correcto con su
+    cantidad, o quitar el vínculo.
 
 ### Vínculos de reactivos que se borran y recrean al editar
 
@@ -267,6 +277,28 @@ fechas de la API recortadas como texto en UTC.** Una sola observación, menor:
   - los tokens de prueba ya están revocados.
 - **Decide:** desarrollo. Lo más limpio es volver a copiar `urme_prueba` desde un
   respaldo de `back` en lugar de borrar fila por fila.
+
+### Regularizar faltantes de laboratorio
+
+- **Origen:** compras e inventario de laboratorio, Fases 4 a 6 (2026-12-02), en
+  [`ANALISIS_COMPRAS_LABORATORIO.md`](ANALISIS_COMPRAS_LABORATORIO.md) §8,
+  «Riesgos y puntos abiertos».
+- **Qué pasa hoy:** si una solicitud consume un reactivo sin stock, lo que falta
+  queda como **consumo sin lote**. La solicitud se guarda igual, pero el stock
+  queda negativo y aparece la alerta «Consumos sin lote». Ese faltante queda
+  registrado aunque después entre una compra: no se asigna solo a un lote, así
+  que el stock negativo y la alerta siguen.
+- **Gravedad:** media. No afecta a las solicitudes ni a farmacia, pero el stock
+  del reactivo y su alerta no se corrigen solos.
+- **Opciones:**
+  1. **Asignarlos a la siguiente compra:** al registrar una compra del reactivo,
+     los faltantes pendientes se descuentan de ese lote nuevo.
+  2. **Acción manual con motivo:** el responsable regulariza cada faltante desde
+     las alertas (lo asigna a un lote o lo da por cerrado), y queda registrado
+     quién lo hizo, cuándo y por qué.
+- **Decide:** el laboratorio, **después de unas semanas de uso**, viendo
+  cuántos faltantes aparecen y por qué (apertura incompleta, compras sin
+  cargar, cantidades por prueba mal configuradas).
 
 ## Resueltos
 

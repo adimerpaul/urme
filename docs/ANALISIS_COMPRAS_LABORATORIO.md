@@ -843,7 +843,37 @@ revertirSolicitud(Solicitude $s, string $motivo): void   // destroy; y la futura
 4. **Reversa:** volver el interruptor a `false`. Las tablas `lab_*` quedan con
    sus datos, sin efecto en el resto del sistema.
 
+**Cómo quedó (2026-12-02):**
+- **Recorrido completo en `urme_prueba`** por la API, con el interruptor
+  encendido y las pantallas capturadas:
+  - alta de un insumo, apertura de 6 lotes y compra con proveedor nuevo;
+  - solicitudes con consumo, con faltante y con perfiles (examen compartido);
+  - ediciones de la solicitud: quitar un examen, vaciar un resultado, volver
+    a cargarlo y guardar sin cambios;
+  - una solicitud eliminada y una fuera de corte;
+  - una baja, salidas por uso, una salida anulada, una compra anulada y la
+    anulación bloqueada de la apertura;
+  - alertas, kardex y reportes.
+
+  Cuadre final: los 5 reactivos con inventario dan el mismo saldo y valor en
+  el listado, el kardex y el inventario valorizado. Por ejemplo, glucosa
+  206 mL y 48,80 Bs; total 257,25 Bs. Al terminar, las 56 tablas quedaron
+  iguales a antes de la prueba.
+- **Guía de despliegue:** `DESPLIEGUE_PRODUCCION.md` tiene la sección
+  «Encender compras de laboratorio», con el orden de los pasos y qué pasa con
+  las solicitudes entre el conteo y la carga de la apertura.
+- **Guía para el personal:** `docs/GUIA_INVENTARIO_LABORATORIO.md`.
+- **Revisión de cantidades:** `back/scripts/cantidades_reactivos.sql`, de
+  solo lectura. En `back` hay 10 vínculos: 1 con cantidad 1, 9 con otra
+  cantidad y ninguno en 0. Tres vínculos apuntan a productos de farmacia y
+  nunca consumirán.
+
 ### Riesgos y puntos abiertos
+
+- **Faltantes sin regularizar:** un consumo sin lote queda registrado (stock
+  negativo y alerta) aunque después entre una compra; no se reasigna solo a
+  un lote. Si el laboratorio quiere cerrarlos, hace falta definir una
+  «regularización» (por ejemplo, asignarlos a la próxima compra).
 
 - **Valores por defecto** (§7.3): decidido que cuentan. Si más adelante el
   laboratorio prefiere que no descuenten hasta que alguien escriba un valor,

@@ -764,7 +764,7 @@ guardados como antes.
 
 ---
 
-## Anexo: compras e inventario de laboratorio (2026-11-30, en desarrollo)
+## Anexo: compras e inventario de laboratorio (2026-11-30 a 2026-12-02)
 
 Diseño en `docs/ANALISIS_COMPRAS_LABORATORIO.md` §8. Todo se despliega con el
 interruptor **apagado**: `LAB_COMPRAS_HABILITADO=false` en `back/.env` (si falta,
@@ -872,6 +872,152 @@ vinculado. Antes estaba oculta y valía 1; ahora es la que se descuenta.
 
 ### Volver atrás
 
-`migrate:rollback --path=…` en orden inverso (`000600` … `000100`). Se pierden
-las compras, lotes, consumos y salidas de laboratorio que se hayan registrado.
+Primero, volver el interruptor a `false` (`config:clear`): el sistema funciona
+como antes y los datos `lab_*` quedan guardados, sin efecto.
+
+Solo si hace falta quitar también las tablas: `migrate:rollback --path=…` en
+orden inverso:
+- `2026_12_02_000100`;
+- `2026_12_01_000100`;
+- `2026_11_30_000600` … `000100`.
+
+Se pierden las compras, lotes, consumos y salidas de laboratorio registrados.
+
+---
+
+## Encender compras de laboratorio
+
+Hacerlo **con el código ya desplegado y el interruptor apagado**, en este
+orden. Cada paso se puede dar en un día distinto, salvo el 4 y el 5, que van
+juntos.
+
+### 1. Desplegar con `LAB_COMPRAS_HABILITADO=false` y comprobar que nada cambia
+
+- Aplicar las migraciones del anexo anterior, de a una y con `--pretend`
+  antes: las seis de la Fase 1, `2026_12_01_000100` y `2026_12_02_000100`.
+  Antes de empezar, `php scripts/verificar_migraciones.php` debe mostrarlas
+  como pendientes.
+- En `back/.env`: `LAB_COMPRAS_HABILITADO=false` (si falta, también vale
+  `false`). Luego `php artisan config:clear`.
+- **Comprobar:**
+  - Laboratorio → Reactivos muestra las mismas columnas de siempre, con
+    «Stock actual» editable;
+  - el kardex es el anterior;
+  - el menú no muestra «Compras de laboratorio», «Bajas y salidas», «Alertas»
+    ni «Reportes de inventario»;
+  - no aparece la campana de laboratorio;
+  - crear y editar una solicitud funciona igual. En `urme_prueba`, las
+    respuestas de la API fueron idénticas a las de antes.
+
+### 2. El bioquímico revisa la cantidad por prueba
+
+Desde la Fase 4, la **cantidad por prueba** de cada vínculo examen → reactivo
+es lo que se descuenta en cada examen con resultado. Antes estaba oculta en la
+pantalla y los vínculos nuevos quedaban en **1**.
+
+```bash
+# solo lectura: un archivo para que el bioquímico lo revise
+mysql -u USUARIO -p BASE < back/scripts/cantidades_reactivos.sql > cantidades_reactivos.tsv
+```
+
+(o pegar el script en phpMyAdmin y exportar). La columna «revisar» marca:
+- **CANTIDAD 1:** confirmar si es real.
+- **CANTIDAD 0:** no descuenta.
+- **NO ES LABORATORIO:** el vínculo apunta a un producto de farmacia y nunca
+  consumirá. En `back` hay 3: Cortypiren gotas, Glucosa 20 % 500 mL y Bolsa
+  de orina Nipro.
+- **PERFIL** y **REACTIVO INACTIVO.**
+
+Las correcciones se hacen en Laboratorio → Reactivos → editar. El campo
+«Cantidad por prueba» **solo se ve con el interruptor encendido**: o bien se
+encienden un momento solo para esto (sin cargar la apertura, nada descuenta:
+el corte es la apertura), o bien se corrigen después del paso 5, antes de
+que el laboratorio empiece a registrar.
+
+Editar un reactivo con el interruptor apagado **no cambia** las cantidades ya
+configuradas: se verificó con un test y en pantalla.
+
+### 3. Asignar los permisos a los usuarios de laboratorio
+
+En Usuarios → permisos, módulo Laboratorio:
+
+| Permiso | Para |
+|---|---|
+| Ver Compras Laboratorio | Ver compras, detalle, imprimir, Excel |
+| Crear Compras Laboratorio | Registrar compras y la compra de apertura; alta rápida de proveedores |
+| Anular Compras Laboratorio | Anular una compra sin movimientos |
+| Ver Inventario Laboratorio | Alertas, reportes y la campana de laboratorio |
+| Registrar Salidas Laboratorio | Bajas y salidas por uso |
+| Anular Salidas Laboratorio | Anular bajas y salidas |
+
+El kardex sigue bajo «Ver Reactivos». `admin` recibe los seis permisos con la
+migración.
+
+### 4. Conteo físico en la fecha acordada
+
+- Contar cada reactivo e insumo **en su unidad** (mL, tiras, determinaciones,
+  pares…), lote por lote, con su vencimiento y, si se conoce, su costo
+  unitario.
+- **Anotar la fecha y hora exactas del conteo.**
+- Conviene hacerlo con el laboratorio sin atender: al cierre del día o antes
+  de abrir.
+
+### 5. Encender y cargar la compra de apertura
+
+1. En `back/.env`: `LAB_COMPRAS_HABILITADO=true`; luego `php artisan
+   config:clear`. Los usuarios recargan la página o vuelven a entrar.
+2. Laboratorio → Compras de laboratorio → **Inventario inicial**:
+   - la **fecha y hora del conteo** (no la de la carga);
+   - una fila por lote;
+   - la cantidad contada, el costo unitario, el lote y el vencimiento.
+
+   Registrar.
+
+**Qué pasa con las solicitudes según su fecha:**
+
+| Solicitud | Qué consume |
+|---|---|
+| Con fecha **anterior al conteo** | Nada, nunca: el conteo ya refleja lo que usó. Si se registró después del conteo, aparece en Alertas → «fuera del corte», solo para control. |
+| Con fecha **posterior al conteo**, guardada **antes de cargar la apertura** (con el interruptor apagado, o encendido sin apertura) | **Nada en ese momento**: sus reactivos todavía no tenían inventario. **No se procesan en retroactivo.** Consumen cuando se vuelven a guardar. |
+| Guardada después de cargar la apertura | Consume normalmente. |
+
+Por eso los pasos 4 y 5 conviene hacerlos seguidos. Si hubo solicitudes entre
+el conteo y la carga, listarlas (solo lectura) y volver a guardarlas desde
+«Crear laboratorio» → editar → Guardar, sin cambiar nada:
+
+```sql
+-- Solicitudes con fecha posterior al conteo, sin consumos registrados (reemplazar la fecha del conteo).
+SELECT s.id, s.codigo_solicitud, s.fecha_solicitud, s.hora_solicitud, s.created_at
+FROM solicitudes s
+WHERE s.deleted_at IS NULL
+  AND TIMESTAMP(s.fecha_solicitud, s.hora_solicitud) >= '2026-12-15 07:00:00'
+  AND NOT EXISTS (SELECT 1 FROM lab_consumos c WHERE c.solicitude_id = s.id)
+ORDER BY s.fecha_solicitud, s.hora_solicitud;
+```
+
+Guardar sin cambios no duplica consumos: solo registra los que faltan.
+
+### 6. Comprobaciones posteriores
+
+1. **Stock:** en Reactivos, el «Stock» de cada reactivo con apertura coincide
+   con el conteo. El «Stock histórico (antes del módulo)» queda como dato y ya
+   no se edita.
+2. **Cuadre:**
+   - Reportes de inventario → Inventario valorizado (hoy);
+   - el kardex de dos o tres reactivos, desde el día anterior al conteo;
+   - el saldo final del kardex = el stock del listado = el saldo del
+     inventario.
+3. **Alertas** (campana y pantalla): revisar lotes por vencer o vencidos y
+   stock bajo el mínimo. Ajustar los mínimos si hace falta.
+4. **Una solicitud de prueba:**
+   - con un examen vinculado y su resultado, el stock del reactivo baja la
+     cantidad por prueba, y el kardex muestra el consumo con el código de la
+     solicitud;
+   - al quitar el examen o eliminar la solicitud, el stock vuelve.
+5. **Faltantes:** si el laboratorio registra resultados sin stock, la solicitud
+   se guarda igual y aparece «Consumos sin lote» en las alertas. Revisar la
+   apertura o cargar la compra que falta.
+
+   Hoy un faltante **queda registrado** (stock negativo) aunque después entre
+   una compra: no se reasigna solo a un lote.
 

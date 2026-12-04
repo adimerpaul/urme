@@ -74,6 +74,9 @@ donde esos productos ya existen.
 | Reactivos | Unidades µL, DETERMINACIÓN y TACO en «Nuevo reactivo»; el signo micro se guarda siempre como U+00B5 y no pasa a mayúsculas (rama `reactivos-unidades`, integrada en `master` en `1484a76`). Sin migraciones ni cambios de datos. Según el equipo ya está en producción: se incluye para que el despliegue de `master` no lo revierta. |
 | Dependencias | No hay cambios en `composer.lock` ni en `pnpm-lock.yaml`. |
 | Cierre de caja (2026-11-18) | Diferencia solo de efectivo, anulaciones bloqueadas con la caja cerrada, cierre de jornadas anteriores y reporte de cierre de caja. Tiene **sus propias migraciones y su propio orden**: ver el anexo «Cierre de caja: arqueo de efectivo» al final. |
+| WhatsApp a Médico (2026-11-18) | En «Laboratorios creados», «Enviar por WhatsApp a Paciente» y «Enviar por WhatsApp a Médico»; cada envío queda en la auditoría de la solicitud. Sin migraciones. Requiere `FRONTEND_URL` con la dirección pública (paso 8). |
+| Compras e inventario de laboratorio (2026-11-30 a 2026-12-02) | Compras, apertura, bajas y salidas, consumo automático, alertas, kardex y reportes, **apagados** con `LAB_COMPRAS_HABILITADO=false`. Tiene sus propias migraciones: ver el anexo «Compras e inventario de laboratorio» y «Encender compras de laboratorio». |
+| Visibilidad en el informe (2026-12-04) | Check «Visible» de **prueba** y de **perfil** en «Crear laboratorio», además del de cada resultado. Lo oculto no se imprime (PDF, impresión y verificación pública), y un área, grupo o perfil sin pruebas impresas tampoco. Si no queda nada visible, no se genera el informe. Marca **PARCIAL** en «Laboratorios creados». Dos migraciones de esquema: ver el anexo «Visibilidad de pruebas y perfiles». |
 
 Todo esto ya está en `master`: se despliega `master`.
 
@@ -1021,3 +1024,57 @@ Guardar sin cambios no duplica consumos: solo registra los que faltan.
    Hoy un faltante **queda registrado** (stock negativo) aunque después entre
    una compra: no se reasigna solo a un lote.
 
+
+---
+
+## Anexo: visibilidad de pruebas y perfiles en el informe (2026-12-04)
+
+Además del check de cada resultado, «Crear laboratorio» tiene un check
+«Visible» en cada **prueba** y en cada **perfil**:
+- **Qué se imprime:** solo las pruebas visibles, de un perfil visible (si
+  tienen) y con algún resultado visible. Lo mismo vale para el PDF, la
+  impresión y la verificación pública por QR.
+- **Lo vacío no se imprime:** un área, un grupo (`grupo_reporte`) o un perfil
+  que se queda sin pruebas impresas no imprime su título ni sus columnas.
+- **Todo oculto:** no se genera el informe; la pantalla muestra el aviso «No
+  hay pruebas visibles para imprimir» y la verificación pública, «Los
+  resultados de esta solicitud todavía no están disponibles.».
+- **Marca «PARCIAL»:** «Laboratorios creados» la muestra cuando hay alguna
+  prueba o perfil oculto.
+- **Lo que no cambia:** datos guardados, precios, totales y consumo de
+  reactivos.
+
+**Cambio visible en solicitudes existentes:** una prueba con todos sus
+resultados ocultos deja de imprimir su título y su descripción. En la copia
+local `back` pasa en 4 solicitudes. Las demás se imprimen idénticas: se
+verificó en `urme_prueba` (28 de 30) y en `back` (10 de 14).
+
+### Migraciones, de a una y siempre con `--pretend` antes
+
+| Migración | Tipo | Qué hace |
+|---|---|---|
+| `2026_12_04_000100_add_visible_to_solicitud_laboratorio_items_table` | ESQUEMA | `solicitud_laboratorio_items` + `visible` (por defecto 1): las pruebas existentes quedan visibles. |
+| `2026_12_04_000200_add_visible_to_solicitud_laboratorio_perfiles_table` | ESQUEMA | `solicitud_laboratorio_perfiles` + `visible` (por defecto 1): los perfiles existentes quedan visibles. |
+
+```bash
+php artisan migrate --pretend --path=database/migrations/2026_12_04_000100_add_visible_to_solicitud_laboratorio_items_table.php
+php artisan migrate --path=database/migrations/2026_12_04_000100_add_visible_to_solicitud_laboratorio_items_table.php
+php artisan migrate --pretend --path=database/migrations/2026_12_04_000200_add_visible_to_solicitud_laboratorio_perfiles_table.php
+php artisan migrate --path=database/migrations/2026_12_04_000200_add_visible_to_solicitud_laboratorio_perfiles_table.php
+```
+
+El `--pretend` debe mostrar solo `alter table … add visible tinyint(1) not
+null default '1' after orden`.
+
+**Van antes de salir del modo mantenimiento:** el código nuevo guarda y lee
+esas columnas, así que sin ellas fallan crear, editar e imprimir solicitudes de
+laboratorio.
+
+**Los usuarios deben recargar la aplicación.** Si una pantalla vieja (PWA en
+caché) guarda una solicitud, los checks de prueba y de perfil ya guardados no
+se tocan.
+
+### Volver atrás
+
+`migrate:rollback --path=…` en orden inverso (`000200`, `000100`): se pierden
+los checks de prueba y de perfil, y todo vuelve a imprimirse.

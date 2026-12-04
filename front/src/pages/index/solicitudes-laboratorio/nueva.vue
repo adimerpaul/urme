@@ -1182,8 +1182,10 @@ async function guardarConfirmado () {
     ;(data.avisos_inventario || []).forEach(aviso => proxy.$alert.warning(aviso))
     try {
       await imprimirSolicitudLaboratorio(proxy.$axios, data.id)
-    } catch {
-      proxy.$alert.warning('La solicitud está guardada. Puede reintentar la impresión desde la lista de solicitudes.')
+    } catch (error) {
+      proxy.$alert.warning(error.response?.status === 422
+        ? `La solicitud está guardada. ${error.response.data?.message || 'No hay pruebas visibles para imprimir'}.`
+        : 'La solicitud está guardada. Puede reintentar la impresión desde la lista de solicitudes.')
     }
     proxy.$router.push('/solicitudes-laboratorio')
   } catch (error) {

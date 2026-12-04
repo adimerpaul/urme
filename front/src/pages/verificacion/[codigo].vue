@@ -45,6 +45,11 @@
 
             <!-- Como en el informe: una tarjeta por área (cada área una sola vez) y una por perfil,
                  con sus exámenes separados por área. -->
+            <!-- Todo oculto: la solicitud existe pero no hay resultados para mostrar. -->
+            <q-banner v-if="informe.mensaje" rounded class="bg-blue-grey-1 text-blue-grey-9 q-mt-md">
+              <template #avatar><q-icon name="hourglass_empty" color="blue-grey-7" /></template>
+              {{ informe.mensaje }}
+            </q-banner>
             <q-card v-for="(bloque, indice) in informe.bloques || []" :key="indice" flat bordered class="q-mt-md">
               <q-card-section class="bg-blue-grey-1 text-weight-bold text-primary text-uppercase text-center">
                 {{ bloque.tipo === 'perfil' ? bloque.titulo : bloque.nombre }}

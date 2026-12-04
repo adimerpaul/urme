@@ -35,7 +35,13 @@
         </q-td>
       </template>
       <template #body-cell-codigo="props">
-        <q-td :props="props"><q-badge outline color="primary">{{ props.row.codigo_completo }}</q-badge></q-td>
+        <q-td :props="props">
+          <q-badge outline color="primary">{{ props.row.codigo_completo }}</q-badge>
+          <!-- Alguna prueba o perfil oculto en el informe (solo en pantalla). -->
+          <q-badge v-if="esParcial(props.row)" color="orange-8" class="q-ml-xs">PARCIAL
+            <q-tooltip>Hay pruebas o perfiles ocultos: no se imprimen en el informe</q-tooltip>
+          </q-badge>
+        </q-td>
       </template>
       <template #body-cell-pruebas="props">
         <q-td :props="props" class="sol-pruebas">
@@ -255,11 +261,25 @@ async function verDetalle (row) {
 function editar (row) {
   proxy.$router.push({ path: '/solicitudes-laboratorio/nueva', query: { id: row.id } })
 }
+function esParcial (row) {
+  return (row.laboratorio_items || []).some(item => item.visible === false) ||
+    (row.laboratorio_perfiles || []).some(perfil => perfil.visible === false)
+}
+/* Mensaje de un error de axios, también cuando la respuesta es un Blob (descarga de PDF). */
+async function mensajeDeError (error) {
+  const data = error.response?.data
+  if (data instanceof Blob) {
+    try { return JSON.parse(await data.text()).message } catch { return null }
+  }
+  return data?.message
+}
 async function imprimir (row) {
   try {
     await imprimirSolicitudLaboratorio(proxy.$axios, row.id)
   } catch (error) {
-    proxy.$alert.error(error.response?.data?.message || 'No se pudo abrir la impresión')
+    // 422: todo oculto («No hay pruebas visibles para imprimir»): es un aviso, no un error.
+    if (error.response?.status === 422) proxy.$alert.warning(error.response.data?.message || 'No hay pruebas visibles para imprimir')
+    else proxy.$alert.error(error.response?.data?.message || 'No se pudo abrir la impresión')
   }
 }
 async function imprimirRotulo (row) {
@@ -306,7 +326,9 @@ async function enviarWhatsApp (row) {
       .catch(() => proxy.$alert.warning('El envío se abrió, pero no se pudo registrar en la auditoría'))
   } catch (error) {
     ventanaWhatsApp?.close()
-    proxy.$alert.error(error.response?.data?.message || 'No se pudo preparar el envío por WhatsApp')
+    const mensaje = await mensajeDeError(error)
+    if (error.response?.status === 422) proxy.$alert.warning(mensaje || 'No hay pruebas visibles para imprimir')
+    else proxy.$alert.error(mensaje || 'No se pudo preparar el envío por WhatsApp')
   }
 }
 

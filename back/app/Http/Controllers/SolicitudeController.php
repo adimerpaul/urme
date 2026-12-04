@@ -27,6 +27,10 @@ use OwenIt\Auditing\Models\Audit;
 
 class SolicitudeController extends Controller
 {
+    public const SIN_PRUEBAS_VISIBLES = 'No hay pruebas visibles para imprimir';
+
+    public const RESULTADOS_NO_DISPONIBLES = 'Los resultados de esta solicitud todavía no están disponibles.';
+
     /** Campos del payload que no son columnas de `solicitudes`. */
     private const CAMPOS_NO_SOLICITUD = ['producto_ids', 'resultados', 'pruebas_ocultas', 'perfiles_ocultos'];
 
@@ -271,6 +275,8 @@ class SolicitudeController extends Controller
 
         $paraNavegador = $html;
         $bloques = $this->bloquesInforme($solicitude);
+        // Todo oculto (pruebas, perfiles o resultados): no se genera el informe.
+        abort_if($bloques === [], 422, self::SIN_PRUEBAS_VISIBLES);
         $edadPaciente = $this->edadALaSolicitud($solicitude);
         $especialidades = $solicitude->doctor?->especialidades->pluck('nombre')->implode(', ') ?: '—';
         $datos = compact(
@@ -432,6 +438,8 @@ class SolicitudeController extends Controller
             ->with(['paciente', 'doctor', 'laboratorioItems.producto.tipoProducto:id,nombre', 'laboratorioItems.resultados', 'laboratorioItems.perfil'])
             ->firstOrFail();
 
+        $bloques = $this->bloquesVerificacion($solicitude);
+
         return response()->json([
             'codigo_solicitud' => $solicitude->codigo_solicitud,
             'codigo_completo' => $solicitude->codigo_completo,
@@ -448,9 +456,9 @@ class SolicitudeController extends Controller
             ],
             'doctor' => $solicitude->doctor ? ['nombre' => $solicitude->doctor->nombre] : null,
             // Mismo orden y agrupación por área que el informe impreso (sin descripciones).
-            'bloques' => $this->bloquesVerificacion($solicitude),
-            'laboratorios' => $solicitude->laboratorioItems
-                ->filter(fn ($item) => $item->resultados->where('visible', true)->isNotEmpty())
+            'bloques' => $bloques,
+            // Las mismas pruebas que imprime el informe (itemsImprimibles).
+            'laboratorios' => $this->itemsImprimibles($solicitude)
                 ->map(fn ($item) => [
                     'nombre' => $item->producto_nombre,
                     // Nombre del perfil guardado en la solicitud (null: examen suelto).
@@ -465,6 +473,8 @@ class SolicitudeController extends Controller
                         'muestra' => $resultado->muestra,
                     ]),
                 ])->values(),
+            // Solo si no hay nada visible (la respuesta de las demás no cambia).
+            ...($bloques === [] ? ['mensaje' => self::RESULTADOS_NO_DISPONIBLES] : []),
         ]);
     }
 
@@ -648,9 +658,7 @@ class SolicitudeController extends Controller
      */
     private function bloquesInforme(Solicitude $solicitude): array
     {
-        $items = $solicitude->laboratorioItems
-            ->filter(fn ($item) => $item->resultados->where('visible', true)->isNotEmpty() || filled($item->producto?->descripcion))
-            ->values();
+        $items = $this->itemsImprimibles($solicitude);
 
         $bloques = [];
         $indiceArea = [];
@@ -685,6 +693,23 @@ class SolicitudeController extends Controller
 
         // Un perfil sin ningún resultado visible no se imprime (ni su título solo).
         return array_values(array_filter($bloques, fn ($bloque) => $bloque['tipo'] !== 'perfil' || $bloque['tiene_resultados']));
+    }
+
+    /**
+     * Pruebas que se imprimen, con las reglas en cadena perfil → prueba → resultado:
+     * la prueba está visible, su perfil (si tiene) está visible y tiene al menos un
+     * resultado visible (vacío o no). Una prueba sin resultados visibles no imprime
+     * ni su título ni su descripción. Áreas, grupos y perfiles se arman solo con
+     * estas pruebas, así que los que quedan sin ninguna no se imprimen. Lo usan el
+     * PDF, la impresión HTML y la verificación pública.
+     */
+    private function itemsImprimibles(Solicitude $solicitude)
+    {
+        return $solicitude->laboratorioItems
+            ->filter(fn ($item) => $item->visible !== false
+                && ! ($item->solicitud_laboratorio_perfil_id && $item->perfil && $item->perfil->visible === false)
+                && $item->resultados->where('visible', true)->isNotEmpty())
+            ->values();
     }
 
     /**
@@ -835,11 +860,12 @@ class SolicitudeController extends Controller
         $areas = [];
         $descripciones = [];
         foreach ($bloque['items'] as $item) {
-            if (filled($item->producto?->descripcion)) {
-                $descripciones[(string) $item->producto->descripcion] = $item->producto->descripcion_html;
-            }
+            // Llegan solo pruebas imprimibles: las descripciones son de pruebas impresas.
             if ($item->resultados->where('visible', true)->isEmpty()) {
                 continue;
+            }
+            if (filled($item->producto?->descripcion)) {
+                $descripciones[(string) $item->producto->descripcion] = $item->producto->descripcion_html;
             }
             $area = $this->nombreArea($item);
             if (! $areas || $areas[count($areas) - 1]['nombre'] !== $area) {

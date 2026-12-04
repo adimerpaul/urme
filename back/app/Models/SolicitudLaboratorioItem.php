@@ -11,11 +11,12 @@ class SolicitudLaboratorioItem extends Model implements AuditableContract
 {
     use AuditableTrait, SoftDeletes;
 
-    protected $fillable = ['solicitude_id', 'producto_id', 'solicitud_laboratorio_perfil_id', 'producto_nombre', 'precio', 'orden'];
+    protected $fillable = ['solicitude_id', 'producto_id', 'solicitud_laboratorio_perfil_id', 'producto_nombre', 'precio', 'orden', 'visible'];
 
     protected $hidden = ['deleted_at'];
 
-    protected $casts = ['precio' => 'decimal:2'];
+    // visible: check «Visible» de la prueba en el informe (independiente del de sus resultados).
+    protected $casts = ['precio' => 'decimal:2', 'visible' => 'boolean'];
 
     public function solicitude()
     {

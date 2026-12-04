@@ -17,11 +17,12 @@ class SolicitudLaboratorioPerfil extends Model implements AuditableContract
 
     protected $table = 'solicitud_laboratorio_perfiles';
 
-    protected $fillable = ['solicitude_id', 'perfil_producto_id', 'nombre', 'precio', 'orden'];
+    protected $fillable = ['solicitude_id', 'perfil_producto_id', 'nombre', 'precio', 'orden', 'visible'];
 
     protected $hidden = ['deleted_at'];
 
-    protected $casts = ['precio' => 'decimal:2'];
+    // visible: check «Visible» del perfil en el informe (independiente del de sus pruebas).
+    protected $casts = ['precio' => 'decimal:2', 'visible' => 'boolean'];
 
     public function solicitude()
     {

@@ -27,6 +27,9 @@ use OwenIt\Auditing\Models\Audit;
 
 class SolicitudeController extends Controller
 {
+    /** Campos del payload que no son columnas de `solicitudes`. */
+    private const CAMPOS_NO_SOLICITUD = ['producto_ids', 'resultados', 'pruebas_ocultas', 'perfiles_ocultos'];
+
     /** Hasta cuántas filas un perfil va entero en una página (ver docs/ANALISIS_PERFILES_FASE0.md, F4.4). */
     private const FILAS_PERFIL_SIN_PARTIR = 12;
 
@@ -41,8 +44,9 @@ class SolicitudeController extends Controller
             // telefono: para «Enviar por WhatsApp a médico».
             'doctor:id,nombre,telefono',
             'user:id,name',
-            'laboratorioItems:id,solicitude_id,solicitud_laboratorio_perfil_id,producto_nombre,precio',
-            'laboratorioPerfiles:id,solicitude_id,nombre,precio,orden',
+            // visible: para la marca «Parcial» (alguna prueba o perfil oculto en el informe).
+            'laboratorioItems:id,solicitude_id,solicitud_laboratorio_perfil_id,producto_nombre,precio,visible',
+            'laboratorioPerfiles:id,solicitude_id,nombre,precio,orden,visible',
         ])->latest('fecha_solicitud')->latest('id');
 
         if ($q = trim((string) $request->input('q'))) {
@@ -162,12 +166,12 @@ class SolicitudeController extends Controller
     public function store(Request $request)
     {
         $this->authorizeAny($request, 'Crear Solicitudes Laboratorio');
-        [$validated, $plan, $valores] = $this->validatedPayload($request);
+        [$validated, $plan, $valores, $ocultos] = $this->validatedPayload($request);
 
         $avisosInventario = [];
-        $solicitud = DB::transaction(function () use ($validated, $plan, $request, $valores, &$avisosInventario) {
+        $solicitud = DB::transaction(function () use ($validated, $plan, $request, $valores, $ocultos, &$avisosInventario) {
             $solicitud = Solicitude::create([
-                ...collect($validated)->except(['producto_ids', 'resultados'])->all(),
+                ...collect($validated)->except(self::CAMPOS_NO_SOLICITUD)->all(),
                 'user_id' => $request->user()->id,
                 'estado' => 'CREADO',
                 'total' => $plan['total'],
@@ -175,7 +179,7 @@ class SolicitudeController extends Controller
             $solicitud->update([
                 'codigo_solicitud' => 'LAB-'.$solicitud->fecha_solicitud->format('Ymd').'-'.str_pad((string) $solicitud->id, 5, '0', STR_PAD_LEFT),
             ]);
-            $this->syncLaboratorios($solicitud, $plan, $valores);
+            $this->syncLaboratorios($solicitud, $plan, $valores, $ocultos);
             // Consumo de reactivos (solo con LAB_COMPRAS_HABILITADO; nunca hace fallar el guardado).
             $avisosInventario = ConsumoLaboratorio::sincronizar($solicitud, $request->user()->id);
 
@@ -203,15 +207,15 @@ class SolicitudeController extends Controller
             422,
             'Esta solicitud incluye perfiles de exámenes y los perfiles están deshabilitados: no se puede modificar.'
         );
-        [$validated, $plan, $valores] = $this->validatedPayload($request, $solicitude);
+        [$validated, $plan, $valores, $ocultos] = $this->validatedPayload($request, $solicitude);
 
         $avisosInventario = [];
-        DB::transaction(function () use ($solicitude, $validated, $plan, $valores, $request, &$avisosInventario) {
+        DB::transaction(function () use ($solicitude, $validated, $plan, $valores, $ocultos, $request, &$avisosInventario) {
             $solicitude->update([
-                ...collect($validated)->except(['producto_ids', 'resultados'])->all(),
+                ...collect($validated)->except(self::CAMPOS_NO_SOLICITUD)->all(),
                 'total' => $plan['total'],
             ]);
-            $this->syncLaboratorios($solicitude, $plan, $valores);
+            $this->syncLaboratorios($solicitude, $plan, $valores, $ocultos);
             // Concilia el consumo: exámenes nuevos consumen, quitados o vaciados revierten.
             $avisosInventario = ConsumoLaboratorio::sincronizar($solicitude, $request->user()->id);
         });
@@ -510,6 +514,12 @@ class SolicitudeController extends Controller
             'resultados.*.producto_laboratorio_dato_id' => ['required', 'integer'],
             'resultados.*.valor' => ['nullable', 'string', 'max:2000'],
             'resultados.*.visible' => ['nullable', 'boolean'],
+            // Checks «Visible» de prueba y de perfil: se envían solo los ocultos. Si faltan (pantalla
+            // anterior), los checks guardados no se tocan.
+            'pruebas_ocultas' => ['sometimes', 'array'],
+            'pruebas_ocultas.*' => ['integer'],
+            'perfiles_ocultos' => ['sometimes', 'array'],
+            'perfiles_ocultos.*' => ['integer'],
         ], [
             'codigo_laboratorio.required' => 'El código laboratorio es obligatorio.',
             'codigo_laboratorio.string' => 'El código laboratorio debe ser un texto.',
@@ -531,6 +541,10 @@ class SolicitudeController extends Controller
             $validated,
             $this->planLaboratorios($productos),
             collect($validated['resultados'] ?? [])->keyBy('producto_laboratorio_dato_id'),
+            [
+                'pruebas' => array_key_exists('pruebas_ocultas', $validated) ? array_map('intval', $validated['pruebas_ocultas']) : null,
+                'perfiles' => array_key_exists('perfiles_ocultos', $validated) ? array_map('intval', $validated['perfiles_ocultos']) : null,
+            ],
         ];
     }
 
@@ -853,7 +867,11 @@ class SolicitudeController extends Controller
      * resultados aunque pase de suelto a un perfil o al revés. Lo que sobra se
      * quita con soft delete.
      */
-    private function syncLaboratorios(Solicitude $solicitud, array $plan, $valores): void
+    /**
+     * $ocultos: ['pruebas' => producto_id[]|null, 'perfiles' => perfil_producto_id[]|null]. Con null
+     * (el payload no los trae) el check guardado no cambia; las filas nuevas quedan visibles.
+     */
+    private function syncLaboratorios(Solicitude $solicitud, array $plan, $valores, array $ocultos = ['pruebas' => null, 'perfiles' => null]): void
     {
         $itemsAnteriores = $solicitud->laboratorioItems()->with('resultados')->get()->keyBy('producto_id');
         $perfilesAnteriores = $solicitud->laboratorioPerfiles()->get()->keyBy('perfil_producto_id');
@@ -868,6 +886,7 @@ class SolicitudeController extends Controller
                     'nombre' => $fila['perfil']->nombre,
                     'precio' => $fila['perfil']->precio,
                     'orden' => ($posicion + 1) * 10,
+                    ...($ocultos['perfiles'] === null ? [] : ['visible' => ! in_array((int) $fila['perfil']->id, $ocultos['perfiles'], true)]),
                 ];
                 $perfilSolicitud = $perfilesAnteriores->pull($fila['perfil']->id);
                 $perfilSolicitud
@@ -875,7 +894,7 @@ class SolicitudeController extends Controller
                     : $perfilSolicitud = $solicitud->laboratorioPerfiles()->create($datosPerfil);
             }
             foreach ($fila['examenes'] as $producto) {
-                $this->guardarExamen($solicitud, $producto, $perfilSolicitud, ++$posicion * 10, $itemsAnteriores, $valores);
+                $this->guardarExamen($solicitud, $producto, $perfilSolicitud, ++$posicion * 10, $itemsAnteriores, $valores, $ocultos['pruebas']);
             }
         }
 
@@ -886,7 +905,8 @@ class SolicitudeController extends Controller
         });
     }
 
-    private function guardarExamen(Solicitude $solicitud, Producto $producto, $perfilSolicitud, int $orden, $itemsAnteriores, $valores): void
+    /** @param  int[]|null  $pruebasOcultas  producto_id ocultos; null: no cambia el check guardado */
+    private function guardarExamen(Solicitude $solicitud, Producto $producto, $perfilSolicitud, int $orden, $itemsAnteriores, $valores, ?array $pruebasOcultas = null): void
     {
         $datosItem = [
             'producto_id' => $producto->id,
@@ -894,6 +914,8 @@ class SolicitudeController extends Controller
             'producto_nombre' => $producto->nombre,
             'precio' => $perfilSolicitud ? 0 : $producto->precio,
             'orden' => $orden,
+            // El check de la prueba es independiente del de sus resultados (que se guardan abajo).
+            ...($pruebasOcultas === null ? [] : ['visible' => ! in_array((int) $producto->id, $pruebasOcultas, true)]),
         ];
         $item = $itemsAnteriores->pull($producto->id);
         if ($item) {

@@ -74,10 +74,10 @@ beforeEach(function () {
         $t->decimal('total', 12, 2)->default(0)]);
     $tabla('solicitud_laboratorio_perfiles', fn ($t) => [$t->unsignedBigInteger('solicitude_id'),
         $t->unsignedBigInteger('perfil_producto_id')->nullable(), $t->string('nombre'), $t->decimal('precio', 10, 2)->default(0),
-        $t->integer('orden')->default(0)]);
+        $t->integer('orden')->default(0), $t->boolean('visible')->default(true)]);
     $tabla('solicitud_laboratorio_items', fn ($t) => [$t->unsignedBigInteger('solicitude_id'), $t->unsignedBigInteger('producto_id')->nullable(),
         $t->unsignedBigInteger('solicitud_laboratorio_perfil_id')->nullable(), $t->string('producto_nombre'),
-        $t->decimal('precio', 10, 2)->default(0), $t->integer('orden')->default(0)]);
+        $t->decimal('precio', 10, 2)->default(0), $t->integer('orden')->default(0), $t->boolean('visible')->default(true)]);
     $tabla('solicitud_laboratorio_resultados', fn ($t) => [$t->unsignedBigInteger('solicitud_laboratorio_item_id'),
         $t->unsignedBigInteger('producto_laboratorio_dato_id')->nullable(), $t->string('nombre'), $t->string('nombre_variable'),
         $t->string('unidad')->nullable(), $t->string('metodo')->nullable(), $t->string('muestra')->nullable(),

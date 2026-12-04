@@ -153,6 +153,11 @@
               <div v-if="!renglones.length" class="text-center text-grey-5 q-pa-md text-caption">
                 Seleccione pruebas del listado de la izquierda
               </div>
+              <!-- Mismas reglas que el informe: prueba y perfil visibles y algún resultado visible. -->
+              <q-banner v-else-if="!hayPruebasImprimibles" dense rounded class="bg-orange-1 text-orange-10 q-mb-xs">
+                <template #avatar><q-icon name="visibility_off" color="orange-9" /></template>
+                No hay pruebas visibles: no se imprimirá el informe
+              </q-banner>
               <template v-for="renglon in renglones" :key="renglon.clave">
               <!-- Cabecera de un perfil: se mueve y se quita entero; sus exámenes van debajo -->
               <div v-if="renglon.tipo === 'perfil'"
@@ -168,7 +173,13 @@
                   <span class="text-caption text-weight-bold">{{ renglon.perfil.nombre }}</span>
                   <q-badge color="deep-purple" class="q-ml-xs">PERFIL</q-badge>
                   <span class="lab-sub text-grey-7 q-ml-xs">{{ renglon.cantidad }} examen(es)</span>
+                  <q-badge v-if="perfilesOcultos[renglon.perfil.id]" color="grey-7" class="q-ml-xs">OCULTO</q-badge>
                   <q-space />
+                  <q-checkbox :model-value="!perfilesOcultos[renglon.perfil.id]" dense size="xs" label="Visible" color="deep-purple"
+                              class="q-mr-sm lab-sub" :disable="soloLectura"
+                              @update:model-value="v => cambiarVisibilidad(perfilesOcultos, renglon.perfil.id, v)">
+                    <q-tooltip>Imprimir el perfil (sus pruebas conservan su propio check)</q-tooltip>
+                  </q-checkbox>
                   <span class="lab-sub text-grey-7">Bs {{ money(renglon.perfil.precio) }}</span>
                   <q-btn flat dense round size="xs" icon="close" color="negative" class="q-ml-xs"
                          @click="toggleLaboratorio(renglon.perfil.id)">
@@ -177,12 +188,19 @@
                 </div>
               </div>
               <div v-else class="q-mb-xs prueba-ordenable"
-                   :class="{ 'prueba-ordenable--arrastrando': laboratorioArrastrado === renglon.laboratorio.id, 'q-ml-md': renglon.perfil }"
+                   :class="{ 'prueba-ordenable--arrastrando': laboratorioArrastrado === renglon.laboratorio.id, 'q-ml-md': renglon.perfil,
+                             'nivel-oculto': renglon.perfil && perfilesOcultos[renglon.perfil.id] }"
                    @dragover.prevent @drop="soltarLaboratorio(renglon.indice)">
                 <div v-if="renglon.perfil" class="row items-center bg-grey-2 q-px-xs q-py-none rounded-borders">
                   <q-icon name="biotech" size="14px" color="deep-purple" class="q-mr-xs" />
                   <span class="text-caption text-weight-bold">{{ renglon.laboratorio.nombre }}</span>
+                  <q-badge v-if="pruebasOcultas[renglon.laboratorio.id]" color="grey-7" class="q-ml-xs">OCULTA</q-badge>
                   <q-space />
+                  <q-checkbox :model-value="!pruebasOcultas[renglon.laboratorio.id]" dense size="xs" label="Visible" color="primary"
+                              class="q-mr-sm lab-sub" :disable="soloLectura"
+                              @update:model-value="v => cambiarVisibilidad(pruebasOcultas, renglon.laboratorio.id, v)">
+                    <q-tooltip>Imprimir esta prueba (sus resultados conservan su propio check)</q-tooltip>
+                  </q-checkbox>
                   <span class="lab-sub text-deep-purple">Incluido en {{ renglon.perfil.nombre }}</span>
                 </div>
                 <div v-else class="row items-center bg-blue-grey-1 q-px-xs q-py-none rounded-borders prueba-ordenable__cabecera"
@@ -192,7 +210,13 @@
                   </q-icon>
                   <q-icon name="biotech" size="14px" color="primary" class="q-mr-xs" />
                   <span class="text-caption text-weight-bold">{{ renglon.laboratorio.nombre }}</span>
+                  <q-badge v-if="pruebasOcultas[renglon.laboratorio.id]" color="grey-7" class="q-ml-xs">OCULTA</q-badge>
                   <q-space />
+                  <q-checkbox :model-value="!pruebasOcultas[renglon.laboratorio.id]" dense size="xs" label="Visible" color="primary"
+                              class="q-mr-sm lab-sub" :disable="soloLectura"
+                              @update:model-value="v => cambiarVisibilidad(pruebasOcultas, renglon.laboratorio.id, v)">
+                    <q-tooltip>Imprimir esta prueba (sus resultados conservan su propio check)</q-tooltip>
+                  </q-checkbox>
                   <span class="lab-sub text-grey-7">Bs {{ money(renglon.laboratorio.precio) }}</span>
                   <q-btn flat dense round size="xs" icon="close" color="negative" class="q-ml-xs"
                          @click="toggleLaboratorio(renglon.laboratorio.id)">
@@ -200,6 +224,7 @@
                   </q-btn>
                 </div>
                 <template v-for="laboratorio in [renglon.laboratorio]" :key="laboratorio.id">
+                <div :class="{ 'nivel-oculto': pruebasOcultas[laboratorio.id] }">
                 <div v-if="laboratorio.descripcion_html" class="q-pa-xs text-caption" v-html="laboratorio.descripcion_html" />
                 <div class="row q-col-gutter-xs q-mt-none">
                   <div v-for="dato in laboratorio.laboratorio_datos" :key="dato.id"
@@ -233,6 +258,7 @@
                       </q-checkbox>
                     </div>
                   </div>
+                </div>
                 </div>
                 </template>
               </div>
@@ -520,6 +546,14 @@ const alertasDialog = ref(false)
 const confirmandoGuardado = ref(false)
 const valores = ref({})
 const visibles = ref({})
+// Checks «Visible» de prueba (producto_id) y de perfil (producto_id del perfil): se guardan
+// solo los ocultos. Son independientes: ocultar uno no cambia los checks de abajo.
+const pruebasOcultas = ref({})
+const perfilesOcultos = ref({})
+function cambiarVisibilidad (ocultos, id, visible) {
+  if (visible) delete ocultos[id]
+  else ocultos[id] = true
+}
 const laboratorioArrastrado = ref(null)
 const ventasDialog = ref(false)
 const auditoriaDialog = ref(false)
@@ -602,6 +636,12 @@ const bloques = computed(() => {
 })
 /* Exámenes que irán a la solicitud (sin repetir): sus datos se completan. */
 const seleccionados = computed(() => bloques.value.flatMap(bloque => bloque.examenes))
+/* Hay algo para imprimir: una prueba visible, de un perfil visible (si tiene) y con algún
+   resultado visible. Las mismas reglas que aplica el informe en el backend. */
+const hayPruebasImprimibles = computed(() => bloques.value.some(bloque =>
+  !(bloque.perfil && perfilesOcultos.value[bloque.perfil.id]) &&
+  bloque.examenes.some(examen => !pruebasOcultas.value[examen.id] &&
+    (examen.laboratorio_datos || []).some(dato => visibles.value[dato.id] !== false))))
 /* Renglones del panel de la derecha: la cabecera de cada perfil y cada examen. */
 const renglones = computed(() => bloques.value.flatMap(bloque => [
   ...(bloque.perfil ? [{ clave: `p${bloque.perfil.id}`, tipo: 'perfil', perfil: bloque.perfil, cantidad: bloque.examenes.length, indice: bloque.indice }] : []),
@@ -772,6 +812,8 @@ function aplicarVentaLaboratorio (venta) {
   form.value.producto_ids = productoIds
   valores.value = {}
   visibles.value = {}
+  pruebasOcultas.value = {}
+  perfilesOcultos.value = {}
   productoIds.forEach(precargarDefectos)
   productoIds.forEach(precargarVisibilidad)
 
@@ -809,6 +851,8 @@ function aplicarVentaConPerfiles (venta) {
   form.value.producto_ids = []
   valores.value = {}
   visibles.value = {}
+  pruebasOcultas.value = {}
+  perfilesOcultos.value = {}
   productoIds.filter(id => porId.value.has(id)).forEach(id => mensajes.push(...agregarSeleccion(id).avisos))
   if (!form.value.producto_ids.length) {
     proxy.$alert.error('La venta no contiene análisis disponibles en el catálogo actual')
@@ -861,6 +905,10 @@ async function cargarSolicitud () {
   if (data.paciente && !pacientesOpciones.value.some(item => item.id === data.paciente.id)) {
     pacientesOpciones.value.unshift(data.paciente)
   }
+  pruebasOcultas.value = Object.fromEntries((data.laboratorio_items || [])
+    .filter(item => item.visible === false && item.producto_id).map(item => [item.producto_id, true]))
+  perfilesOcultos.value = Object.fromEntries((data.laboratorio_perfiles || [])
+    .filter(perfil => perfil.visible === false && perfil.perfil_producto_id).map(perfil => [perfil.perfil_producto_id, true]))
   for (const item of data.laboratorio_items || []) {
     for (const resultado of item.resultados || []) {
       if (resultado.producto_laboratorio_dato_id) {
@@ -1121,6 +1169,9 @@ async function guardarConfirmado () {
     const payload = {
       ...form.value,
       resultados,
+      // Solo los ocultos de lo que va en la solicitud (el resto queda visible).
+      pruebas_ocultas: seleccionados.value.map(examen => examen.id).filter(id => pruebasOcultas.value[id]),
+      perfiles_ocultos: bloques.value.filter(bloque => bloque.perfil && perfilesOcultos.value[bloque.perfil.id]).map(bloque => bloque.perfil.id),
     }
     const { data } = editId.value
       ? await proxy.$axios.put(`solicitudes-laboratorio/${editId.value}`, payload)
@@ -1276,6 +1327,9 @@ cargarDatos()
 </script>
 
 <style scoped>
+/* Prueba o perfil oculto en el informe: atenuado pero editable. */
+.nivel-oculto { opacity: 0.45; }
+.nivel-oculto:hover, .nivel-oculto:focus-within { opacity: 0.8; }
 /* Altura fija: el cuerpo hace scroll interno, la página no crece */
 .lab-compacto > .q-form,
 .lab-cuerpo,
